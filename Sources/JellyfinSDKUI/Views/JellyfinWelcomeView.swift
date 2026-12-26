@@ -64,6 +64,8 @@ private enum WelcomeMetrics {
     static let iconRadius: CGFloat = 26
     static let badgeSize: CGFloat = 128
     static let symbolSize: CGFloat = 52
+    static let regularPagerMaxHeight: CGFloat = 480
+    static let dotSize: CGFloat = 8
 }
 
 /// The first-launch screen: a paged introduction with the ways in pinned below it,
@@ -80,6 +82,10 @@ public struct JellyfinWelcomeView<AppIcon: View>: View {
     @State private var selection: String
     @FocusState private var isPrimaryFocused: Bool
     @Environment(\.verticalSizeClass) private var verticalSizeClass
+    #if os(iOS)
+    @Environment(\.horizontalSizeClass) private var horizontalSizeClass
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
+    #endif
 
     public init(
         slides: [JellyfinWelcomeSlide],
@@ -105,10 +111,34 @@ public struct JellyfinWelcomeView<AppIcon: View>: View {
     var isPrimaryDisabled: Bool { secondaryAction?.isBusy == true }
     private var isCompactHeight: Bool { verticalSizeClass == .compact }
 
+    /// On a tall, wide screen the pages stay compact so the whole group sits centred;
+    /// a pager that filled the height would leave a void above the buttons.
+    private var pagerMaxHeight: CGFloat? {
+        #if os(iOS)
+        let isRoomy = horizontalSizeClass == .regular && verticalSizeClass == .regular
+        return isRoomy && !dynamicTypeSize.isAccessibilitySize ? WelcomeMetrics.regularPagerMaxHeight : nil
+        #else
+        return nil
+        #endif
+    }
+
+    /// Keeps the current page while it still exists, otherwise falls back to the first.
+    static func reconciledSelection(_ selection: String, ids: [String]) -> String {
+        ids.contains(selection) ? selection : ids.first ?? ""
+    }
+
     public var body: some View {
         VStack(spacing: 0) {
             pager
+                .frame(maxHeight: pagerMaxHeight)
+            #if !os(tvOS)
+            pageDots
+            #endif
             actions
+        }
+        .frame(maxHeight: .infinity)
+        .onChange(of: slides.map(\.id)) { _, ids in
+            selection = Self.reconciledSelection(selection, ids: ids)
         }
         .background(AuthPlatform.groupedBackground.ignoresSafeArea())
         .tint(accentColor)
@@ -123,11 +153,10 @@ public struct JellyfinWelcomeView<AppIcon: View>: View {
     private var pager: some View {
         #if os(macOS)
         // macOS has no paged style; its default `TabView` would draw an empty tab bar.
-        VStack(spacing: 0) {
+        Group {
             if let slide = slides.first(where: { $0.id == selection }) ?? slides.first {
                 page(slide)
             }
-            pageDots
         }
         #else
         TabView(selection: $selection) {
@@ -140,32 +169,51 @@ public struct JellyfinWelcomeView<AppIcon: View>: View {
                     .tag(slide.id)
             }
         }
+        #if os(tvOS)
         .tabViewStyle(.page(indexDisplayMode: .always))
-        #if os(iOS)
-        // Without a backdrop the dots vanish into a light background.
-        .indexViewStyle(.page(backgroundDisplayMode: .always))
+        #else
+        // The system dots are white, which vanishes on a light background; `pageDots` replaces them.
+        .tabViewStyle(.page(indexDisplayMode: .never))
         #endif
         #endif
     }
 
-    #if os(macOS)
+    #if !os(tvOS)
+    @ViewBuilder
     private var pageDots: some View {
-        HStack(spacing: 0) {
-            ForEach(slides) { slide in
-                Button {
-                    selection = slide.id
-                } label: {
-                    Circle()
-                        .fill(slide.id == selection ? AnyShapeStyle(.primary) : AnyShapeStyle(.quaternary))
-                        .frame(width: 8, height: 8)
-                        .frame(width: 20, height: 20)
-                        .contentShape(.rect)
+        if slides.count > 1, let index = slides.firstIndex(where: { $0.id == selection }) {
+            HStack(spacing: 0) {
+                ForEach(slides) { slide in
+                    pageDot(slide)
                 }
-                .buttonStyle(.plain)
-                .accessibilityLabel(slide.title)
-                .accessibilityAddTraits(slide.id == selection ? .isSelected : [])
             }
+            .accessibilityElement(children: .contain)
+            .accessibilityIdentifier("pageindicator")
+            .accessibilityValue(pagePosition(index))
         }
+    }
+
+    private func pagePosition(_ index: Int) -> String {
+        JellyfinStrings.string("welcome.page-position \(String(index + 1)) \(String(slides.count))")
+    }
+
+    private func pageDot(_ slide: JellyfinWelcomeSlide) -> some View {
+        let isCurrent = slide.id == selection
+        return Button {
+            withAnimation {
+                selection = slide.id
+            }
+        } label: {
+            Circle()
+                .fill(isCurrent ? accentColor : Color.secondary.opacity(0.35))
+                .frame(width: WelcomeMetrics.dotSize, height: WelcomeMetrics.dotSize)
+                .frame(width: 24, height: isCompactHeight ? 28 : 44)
+                .contentShape(.rect)
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel(slide.title)
+        .accessibilityValue(slides.firstIndex(of: slide).map(pagePosition) ?? "")
+        .accessibilityAddTraits(isCurrent ? .isSelected : [])
     }
     #endif
 
@@ -183,8 +231,12 @@ public struct JellyfinWelcomeView<AppIcon: View>: View {
                 .frame(maxWidth: WelcomeMetrics.maxWidth)
                 .padding(.horizontal, 20)
                 .padding(.top, 16)
+                #if os(tvOS)
                 // Room for the page dots.
                 .padding(.bottom, 56)
+                #else
+                .padding(.bottom, 8)
+                #endif
                 .frame(maxWidth: .infinity, minHeight: geometry.size.height)
             }
             .scrollBounceBehavior(.basedOnSize)

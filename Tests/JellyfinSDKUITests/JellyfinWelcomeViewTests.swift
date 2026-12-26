@@ -59,6 +59,23 @@ struct JellyfinWelcomeViewTests {
         #expect(renders.hits == 0)
     }
 
+    @Test(arguments: [
+        ("together", ["app", "together"], "together"),
+        ("gone", ["app", "together"], "app"),
+        ("", ["app"], "app"),
+        ("app", [], ""),
+    ])
+    func selectionFollowsTheSlides(selection: String, ids: [String], expected: String) {
+        #expect(JellyfinWelcomeView<ProbeIcon>.reconciledSelection(selection, ids: ids) == expected)
+    }
+
+    @Test func thePagePositionIsSpokenInBothLanguages() throws {
+        #expect(
+            try Catalog.translations(of: "welcome.page-position %@ %@")
+                == ["en": "page %1$@ of %2$@", "ja": "%2$@ページ中%1$@ページ"],
+        )
+    }
+
     @Test func thePrimaryButtonConnectsUnderADefaultOrCustomTitle() {
         let taps = Counter()
         let welcome = view(taps: taps)
