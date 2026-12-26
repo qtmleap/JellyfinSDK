@@ -106,11 +106,15 @@ public extension JellyfinClient {
     ///
     /// Do not measure the latency around this call: servers up to 12.4 lack the first route it tries, so there it takes two
     /// round trips.
+    /// - Throws: `JellyfinAPIError.cancelled` when the login changes between those two.
     func systemTime() async throws -> SystemTimeDTO {
+        // Another login may be on another server, whose clock is not the one that was asked for.
+        let session = session
         do {
-            return try await send(JellyfinSystemRequests.GetSystemTime())
+            return try await send(JellyfinSystemRequests.GetSystemTime(), as: session)
         } catch JellyfinAPIError.notFound {
-            return try await send(JellyfinSystemRequests.GetUtcTime())
+            guard sessionEpoch == session.epoch else { throw JellyfinAPIError.cancelled }
+            return try await send(JellyfinSystemRequests.GetUtcTime(), as: session)
         }
     }
 }
