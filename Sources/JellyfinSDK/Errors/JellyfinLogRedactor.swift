@@ -13,12 +13,16 @@ public enum JellyfinLogRedactor {
     private static let sensitiveExactNames: Set<String> = ["pw", "currentpw", "newpw"]
 
     /// Whether a query item, header or JSON key of this name holds a credential.
+    ///
+    /// A name that is still percent-encoded after 32 passes counts as one: it is no real name, and decoding it to the end
+    /// would take time quadratic in its length.
     public static func isSensitiveName(_ name: String) -> Bool {
         var decoded = name
-        for _ in 0 ..< 3 {
+        for _ in 0 ..< 32 {
             guard let next = decoded.removingPercentEncoding, next != decoded else { break }
             decoded = next
         }
+        if let next = decoded.removingPercentEncoding, next != decoded { return true }
         let key = decoded.lowercased().filter { $0 != "_" && $0 != "-" }
         return sensitiveExactNames.contains(key) || sensitiveNameFragments.contains { key.contains($0) }
     }
@@ -30,48 +34,73 @@ public enum JellyfinLogRedactor {
     private static let space = #"(?:\s|\#(percent)20)*"#
     /// Optional closing quote of the key, then `=` / `:`, plain or encoded.
     private static let separator =
-        #"(?:\\*["']|\#(percent)2[27])?\#(space)(?:[=:]+>?|\#(percent)3[AD])\#(space)"#
+        #"(?:(?:\\|\#(percent)5C)*(?:["']|\#(percent)2[27]))?\#(space)(?:[=:]+>?|\#(percent)3[AD])\#(space)"#
             + #"(?:Optional\()?"#
 
     /// Already masked: stop there only at a structural boundary, so redacting twice keeps the rest while
     /// `Password=REDACTED tail` still masks `tail`.
     private static let masked = "(?:REDACTED|<redacted>)"
-    private static let lineBoundary = #"(?=$|[\r\n,}\]]|;(?=$|[\r\n]))"#
-    private static let tokenBoundary = #"(?=$|[\r\n,&\s"'<>}\])])"#
+    /// `,`, `}` and `]`, percent-encoded.
+    private static let encodedBoundary = "\(percent)(?:2C|7D|5D)"
+    private static let lineBoundary = #"(?=$|[\r\n,}\])]|;(?=$|[\r\n])|\#(encodedBoundary))"#
+    private static let tokenBoundary = #"(?=$|[\r\n,&\s"'<>}\])]|\#(encodedBoundary))"#
 
-    /// Quoted values, spaces included. An unterminated quote (truncated text) runs to the end. The first form is JSON
-    /// nested in a JSON string, closed by a quote with as many backslashes as the opening one.
+    /// Quoted values, spaces included, plain or percent-encoded. An unterminated quote (truncated text) runs to the end.
+    ///
+    /// JSON nested in a JSON string opens with n backslashes before the quote. There, a backslash inside the value is
+    /// written as n + 1 of them, so the quote that closes it follows an even number of those and then the same n. With any
+    /// other number it is part of the value. For plain JSON, n is 0.
+    ///
+    /// The lazy loops are deliberate: a repeated group keeps state per repetition and can run out of stack on a long value,
+    /// which costs the whole text (see `matches`).
+    ///
+    /// Percent-encoded, only a backslash encoded as often as the quote counts; `%5C` in the value itself is one level deeper.
+    ///
+    /// Captures groups 2 to 6, so it has to follow exactly one group.
     private static let quotedValue =
-        #"(\\+)"(?:[\s\S]*?(?<!\\)\2"|[\s\S]*)"#
-            + #"|"[^"\\]*+(?:\\[\s\S][^"\\]*+)*+"?"#
-            + #"|'[^'\\]*+(?:\\[\s\S][^'\\]*+)*+'?"#
-            + #"|\#(percent)22[^\r\n]*?\#(percent)22"#
+        #"(?:(\\*+)(["'])(?:[\s\S]*?(?<!\\)(?:(?:\2\\){2})*+\2\3|[\s\S]*)"#
+            + #"|((?:\#(percent)5C)*+)(%((?:25)*+)2[27])"#
+            + #"(?:[^\r\n]*?(?<!%(?:25){0,32}5C)(?:(?:\4%(?:\6)5C){2})*+\4\5|[^\r\n]*))"#
 
     /// Credentials that may contain spaces and punctuation. Where an unquoted one ends is unknowable, so the rest of the
-    /// line goes with it.
+    /// line goes with it, as does whatever follows a closing quote that does not end the value.
     private static let lineValuePattern =
         #"(?i)((?:(?:authorization|password|passwd)[\w-]*+"#
-            + #"|(?:(?<![A-Za-z0-9])|(?<=%[0-9A-F]{2}))(?:current|new)?pw)\#(separator))"#
-            + #"(?:\#(masked)\#(lineBoundary)|\#(quotedValue)|(?:true|false|null)\#(lineBoundary)|[^\r\n]+)"#
+            + #"|(?:(?<![A-Za-z0-9])|\#(percent)[0-9A-F]{2})(?:current|new)?pw)\#(separator))"#
+            + #"(?:\#(masked)\#(lineBoundary)|\#(quotedValue)(?:\#(lineBoundary)|[^\r\n]*)"#
+            + #"|(?:true|false|null)\#(lineBoundary)|[^\r\n]+)"#
 
     /// Opaque keys, which never contain whitespace.
     private static let tokenValuePattern =
         #"(?i)((?:api(?:[_-]|\#(percent)5F|\#(percent)2D)?key|token|secret)[\w-]*+\#(separator))"#
-            + #"(?:\#(masked)\#(tokenBoundary)|\#(quotedValue)|[^&\s"'<>]+)"#
+            + #"(?:\#(masked)\#(tokenBoundary)|\#(quotedValue)(?:\#(tokenBoundary)|[^&\s"'<>]*)|[^&\s"'<>]+)"#
 
     /// `Bearer x` / `Basic x` without the header name in front of it.
     private static let schemePattern =
         #"(?i)((?<![A-Za-z])(?:bearer|basic)(?:\s|\+|\#(percent)20)+)[^\s"'&<>]+"#
 
     private static let userInfoPattern = #"(://)[^/\s"'?#]+@"#
+    /// Up to the last `@` of the authority, which ends at a delimiter encoded as often as the slashes before it. One that was
+    /// encoded more often is part of the password.
     private static let encodedUserInfoPattern =
-        #"(?i)(\#(percent)3A(?:\#(percent)2F){2})(?:(?!\#(percent)2F)[^\s"'&/])*?\#(percent)40"#
+        #"(?i)((?::|\#(percent)3A)%((?:25)*+)2F%(?:\2)2F)"#
+            + #"(?:(?!%(?:\2)(?:2F|3F|23))[^\s"'&/?#]){0,20000}(@|\#(percent)40)"#
 
-    /// Query parameters whose names contain percent-encoding (`?%61pi_key=…`).
-    private static let encodedQueryItem = try? NSRegularExpression(
-        pattern: #"(?i)([?&]|\#(percent)3F|\#(percent)26)([^=&\s"'<>#]*%[0-9A-F]{2}[^=&\s"'<>#]*)"#
-            + #"(=|\#(percent)3D)([^&\s"'<>#]+)"#,
+    /// The names of query parameters that contain percent-encoding (`?%61pi_key=…`), up to the value.
+    private static let encodedQueryName = try? NSRegularExpression(
+        pattern: #"(?i)(?:[?&]|\#(percent)3F|\#(percent)26)"#
+            + #"([^%=&?\s"'<>#]*+(?:%(?!(?:25)*(?:3D|3F|26))[^%=&?\s"'<>#]*+){1,64}+)(?:=|\#(percent)3D)"#,
     )
+
+    private static let rules: [(regex: NSRegularExpression?, template: String)] = [
+        (userInfoPattern, "$1\(mask)@"),
+        (encodedUserInfoPattern, "$1\(mask)$3"),
+        (lineValuePattern, "$1\(mask)"),
+        (tokenValuePattern, "$1\(mask)"),
+        (schemePattern, "$1\(mask)"),
+    ].map { (try? NSRegularExpression(pattern: $0.0), $0.1) }
+
+    private static let queryValueEnd = CharacterSet(charactersIn: "&\"'<>#").union(.whitespacesAndNewlines)
 
     // MARK: - Redaction
 
@@ -91,28 +120,64 @@ public enum JellyfinLogRedactor {
         return components.string ?? "<unparseable-url>"
     }
 
-    /// Masks secrets inside text that comes from elsewhere. Redact before truncating; safe to apply twice.
+    /// Masks secrets inside text that comes from elsewhere. Redact before truncating; applying it twice changes nothing.
     public static func redactedText(_ text: String) -> String {
-        [
-            (userInfoPattern, "$1\(mask)@"),
-            (encodedUserInfoPattern, "$1\(mask)%40"),
-            (lineValuePattern, "$1\(mask)"),
-            (tokenValuePattern, "$1\(mask)"),
-            (schemePattern, "$1\(mask)"),
-        ].reduce(redactingEncodedQueryItems(in: text)) { partial, rule in
-            partial.replacingOccurrences(of: rule.0, with: rule.1, options: .regularExpression)
+        var current = text
+        // One pass is normally enough. Where a mask exposes something new to another rule, repeat until nothing changes.
+        for _ in 0 ..< 8 {
+            guard let next = redactingOnce(current) else { return mask }
+            if next == current { return current }
+            current = next
+        }
+        return mask
+    }
+
+    /// `nil` if a pattern failed.
+    private static func redactingOnce(_ text: String) -> String? {
+        rules.reduce(redactingEncodedQueryItems(in: text)) { partial, rule in
+            guard let partial, let regex = rule.regex, let found = matches(of: regex, in: partial) else { return nil }
+            let source = partial as NSString
+            var result = ""
+            var copied = 0
+            for match in found {
+                result += source.substring(with: NSRange(location: copied, length: match.range.location - copied))
+                result += regex.replacementString(for: match, in: partial, offset: 0, template: rule.template)
+                copied = NSMaxRange(match.range)
+            }
+            return found.isEmpty ? partial : result + source.substring(from: copied)
         }
     }
 
-    private static func redactingEncodedQueryItems(in text: String) -> String {
-        guard text.contains("%"), let encodedQueryItem else { return text }
-        let result = NSMutableString(string: text)
-        let range = NSRange(location: 0, length: result.length)
-        for match in encodedQueryItem.matches(in: text, range: range).reversed() {
-            guard isSensitiveName(result.substring(with: match.range(at: 2))) else { continue }
-            result.replaceCharacters(in: match.range(at: 4), with: mask)
+    /// `nil` if the search was aborted, for example because it ran out of stack. The usual functions report that as
+    /// "no match", which would let the text through unmasked.
+    private static func matches(of regex: NSRegularExpression, in text: String) -> [NSTextCheckingResult]? {
+        var found: [NSTextCheckingResult] = []
+        var isComplete = false
+        let range = NSRange(location: 0, length: (text as NSString).length)
+        regex.enumerateMatches(in: text, options: .reportCompletion, range: range) { match, flags, _ in
+            if let match { found.append(match) }
+            if flags.contains(.completed) { isComplete = !flags.contains(.internalError) }
         }
-        return result as String
+        return isComplete ? found : nil
+    }
+
+    private static func redactingEncodedQueryItems(in text: String) -> String? {
+        guard text.contains("%") else { return text }
+        guard let encodedQueryName, let found = matches(of: encodedQueryName, in: text) else { return nil }
+        let source = text as NSString
+        var result = ""
+        var copied = 0
+        for match in found {
+            let start = NSMaxRange(match.range)
+            guard match.range.location >= copied, isSensitiveName(source.substring(with: match.range(at: 1))) else { continue }
+            let rest = NSRange(location: start, length: source.length - start)
+            let end = source.rangeOfCharacter(from: queryValueEnd, range: rest).location
+            let valueEnd = end == NSNotFound ? source.length : end
+            guard valueEnd > start else { continue }
+            result += source.substring(with: NSRange(location: copied, length: start - copied)) + mask
+            copied = valueEnd
+        }
+        return result + source.substring(from: copied)
     }
 
     // MARK: - Errors

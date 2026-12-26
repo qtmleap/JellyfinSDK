@@ -71,7 +71,8 @@ extension JellyfinCredentialStore {
     ///
     /// A token seen while several accounts share its user ID belongs to nobody. Its digest is recorded, and once the user
     /// ID is unique again exactly that token is deleted, never handed to the remaining account. If it could not be read,
-    /// the user ID is recorded instead, and whatever token is found there later counts as that one.
+    /// the user ID is recorded instead, and whatever token is found there later counts as that one. The same goes for a
+    /// token that a new login replaced.
     private func migrateRawUserIdTokens(_ migration: JellyfinRawUserIdMigration) -> MigrationOutcome {
         let accounts = loadRows().map(\.account)
         let counts = userIdCounts(accounts)
@@ -254,8 +255,13 @@ extension JellyfinCredentialStore {
                     hasDeletedLeftoverToken = false
                 }
             case let .rawUserIdTokens(migration):
-                if let token = try? secrets.string(forKey: Self.rawUserIdTokenKey(account.userId)) {
-                    consume(token, of: account.userId, migration)
+                do {
+                    if let token = try secrets.string(forKey: Self.rawUserIdTokenKey(account.userId)) {
+                        consume(token, of: account.userId, migration)
+                    }
+                } catch {
+                    // Without its digest, the old token would later pass for a newer login. Record the user ID instead.
+                    setUnresolvedUserIds(unresolvedUserIds(migration).union([account.userId]), migration)
                 }
         }
     }
