@@ -25,8 +25,9 @@ public struct JellyfinBrandLockup<AppIcon: View>: View {
             Image(systemName: "arrow.left.arrow.right")
                 .font(.subheadline.weight(.semibold))
                 .foregroundStyle(.tertiary)
-            JellyfinMark()
-                .fill(Self.brandGradient, style: FillStyle(eoFill: true))
+            Image("JellyfinIcon", bundle: .module)
+                .resizable()
+                .scaledToFit()
                 .frame(width: 30, height: 30)
                 .frame(width: JellyfinAuthMetrics.tileSize, height: JellyfinAuthMetrics.tileSize)
                 .background(
@@ -35,17 +36,6 @@ public struct JellyfinBrandLockup<AppIcon: View>: View {
                 )
         }
         .accessibilityHidden(true)
-    }
-
-    private static var brandGradient: LinearGradient {
-        LinearGradient(
-            colors: [
-                Color(red: 170 / 255, green: 92 / 255, blue: 195 / 255),
-                Color(red: 0, green: 164 / 255, blue: 220 / 255),
-            ],
-            startPoint: .topLeading,
-            endPoint: .bottomTrailing,
-        )
     }
 }
 
