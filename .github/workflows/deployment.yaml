@@ -1,0 +1,142 @@
+# Swift Package release for JellyfinSDK: SwiftPM resolves versions from git tags, so there is no upload.
+# Trigger: push a SemVer tag (`v1.2.3` or `1.2.3`, optional `-beta.1` pre-release suffix).
+# Secrets: QTMLEAP_APP_CLIENT_ID / QTMLEAP_APP_PRIVATE_KEY or QUANTUMLEAP_READ_TOKEN (private QuantumLeap).
+name: Deployment
+
+on:
+  push:
+    tags:
+      - "v[0-9]+.[0-9]+.[0-9]+*"
+      - "[0-9]+.[0-9]+.[0-9]+*"
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  verify:
+    name: Verify tag
+    runs-on: [self-hosted, ubuntu-latest, docker]
+    timeout-minutes: 5
+    steps:
+      - name: Tag must be SemVer and reachable from the default branch
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ github.ref_name }}
+          SHA: ${{ github.sha }}
+          DEFAULT_BRANCH: ${{ github.event.repository.default_branch }}
+        run: |
+          set -euo pipefail
+          if [[ ! "$TAG" =~ ^v?(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)(-[0-9A-Za-z.-]+)?(\+[0-9A-Za-z.-]+)?$ ]]; then
+            echo "::error::Tag '$TAG' is not SemVer"
+            exit 1
+          fi
+          # compare/<default>...<sha>: "behind" or "identical" => the tagged commit is on the default branch.
+          STATUS=$(gh api "repos/${GITHUB_REPOSITORY}/compare/${DEFAULT_BRANCH}...${SHA}" --jq '.status')
+          case "$STATUS" in
+            behind|identical) echo "Tag $TAG ($SHA) is reachable from $DEFAULT_BRANCH" ;;
+            *) echo "::error::Tag $TAG ($SHA) is not on $DEFAULT_BRANCH (compare status: $STATUS)"; exit 1 ;;
+          esac
+
+  test:
+    name: Build & Test
+    needs: verify
+    runs-on: [self-hosted, macos, arm64, xcode-27]
+    timeout-minutes: 45
+    env:
+      HAS_QL_APP: ${{ secrets.QTMLEAP_APP_CLIENT_ID != '' && secrets.QTMLEAP_APP_PRIVATE_KEY != '' }}
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      # The runner label pins Xcode 27 (swift-tools-version 6.4); never `xcode-select` a shared machine.
+      - name: Show toolchain
+        run: |
+          xcodebuild -version
+          swift --version
+
+      # QuantumLeap is private: mint a short-lived GitHub App token and inject it job-scoped.
+      # Never `git config --global`, which would persist on a self-hosted runner.
+      - name: Mint short-lived QuantumLeap token (GitHub App)
+        id: quantumleap-token
+        if: env.HAS_QL_APP == 'true'
+        uses: actions/create-github-app-token@acaece7d8da19e4b5d04e168913c70a76932682e # v3.5.0
+        with:
+          client-id: ${{ secrets.QTMLEAP_APP_CLIENT_ID }}
+          private-key: ${{ secrets.QTMLEAP_APP_PRIVATE_KEY }}
+          owner: qtmleap
+          repositories: QuantumLeap
+          permission-contents: read
+
+      - name: Configure QuantumLeap SPM access (scoped)
+        env:
+          SPM_TOKEN: ${{ steps.quantumleap-token.outputs.token || secrets.QUANTUMLEAP_READ_TOKEN }}
+        run: |
+          if [ -z "$SPM_TOKEN" ]; then
+            echo "::notice::No QuantumLeap credentials configured; skipping private SPM auth."
+            exit 0
+          fi
+          AUTH=$(printf 'x-access-token:%s' "$SPM_TOKEN" | base64 | tr -d '\n')
+          echo "::add-mask::$AUTH"
+          {
+            echo "GIT_CONFIG_COUNT=2"
+            echo "GIT_CONFIG_KEY_0=http.https://github.com/qtmleap/QuantumLeap.git.extraheader"
+            echo "GIT_CONFIG_VALUE_0=AUTHORIZATION: basic $AUTH"
+            echo "GIT_CONFIG_KEY_1=http.https://github.com/qtmleap/QuantumLeap.extraheader"
+            echo "GIT_CONFIG_VALUE_1=AUTHORIZATION: basic $AUTH"
+            echo "GIT_TERMINAL_PROMPT=0"
+          } >> "$GITHUB_ENV"
+
+      - name: Build (including tests)
+        env:
+          PLL_SOURCE_PACKAGES_PATH: ${{ github.workspace }}/.build
+        run: swift build --build-tests
+
+      - name: Test
+        env:
+          PLL_SOURCE_PACKAGES_PATH: ${{ github.workspace }}/.build
+        run: swift test --skip-build --parallel
+
+      # `swift test` only compiles for macOS, so the iOS and tvOS branches of the UI are built here.
+      - name: Build UI for iOS and tvOS
+        run: |
+          set -o pipefail
+          for platform in iOS tvOS; do
+            xcodebuild build \
+              -scheme JellyfinSDKUI \
+              -destination "generic/platform=$platform" \
+              -derivedDataPath "$RUNNER_TEMP/dd-$platform" \
+              -scmProvider system \
+              -skipPackagePluginValidation -skipMacroValidation \
+              CODE_SIGNING_ALLOWED=NO
+          done
+
+  release:
+    name: GitHub Release
+    needs: test
+    runs-on: [self-hosted, ubuntu-latest, docker]
+    timeout-minutes: 5
+    permissions:
+      contents: write
+    steps:
+      - name: Create release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ github.ref_name }}
+          SHA: ${{ github.sha }}
+        run: |
+          set -euo pipefail
+          if gh release view "$TAG" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            echo "Release $TAG already exists; nothing to do."
+            exit 0
+          fi
+          ARGS=(--repo "$GITHUB_REPOSITORY" --verify-tag --target "$SHA" --title "$TAG" --generate-notes)
+          if [[ "$TAG" == *-* ]]; then
+            ARGS+=(--prerelease)
+          fi
+          gh release create "$TAG" "${ARGS[@]}"
