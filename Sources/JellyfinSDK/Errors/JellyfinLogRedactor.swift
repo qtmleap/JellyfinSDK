@@ -141,14 +141,16 @@ public enum JellyfinLogRedactor {
             case .notFound: "notFound"
             case .rateLimited: "rateLimited"
             case let .httpError(statusCode): "httpError#\(statusCode)"
-            case .quickConnectDisabled: "quickConnectDisabled"
-            case .quickConnectExpired: "quickConnectExpired"
+            case .serviceUnavailable: "serviceUnavailable"
+            case .endpointObsolete: "endpointObsolete"
             default: transportKind(error)
         }
     }
 
     private static func transportKind(_ error: JellyfinAPIError) -> String {
         switch error {
+            case .quickConnectDisabled: "quickConnectDisabled"
+            case .quickConnectExpired: "quickConnectExpired"
             case .networkUnavailable: "networkUnavailable"
             case .timeout: "timeout"
             case .sslError: "sslError"

@@ -64,10 +64,10 @@ struct KotatsuMigrationTests {
         let row = try #require(try storedJSON().first)
         #expect(row["profile"] == [
             "id": "shared", "name": "New", "serverId": "a", "hasParentalControls": true,
-            "primaryImageURL": "http://h:1/a/Users/shared/Images/Primary?quality=90&tag=img2",
+            "primaryImageURL": "http://h:1/a/UserImage?quality=90&tag=img2&userId=shared",
         ])
         #expect(row["server"] == ["id": "a", "name": "A", "url": "http://h:1/a", "version": "10.9"])
-        store.updateProfile(of: first, with: JellyfinUser(id: "SHARED", name: "Wrong"))
+        store.updateProfile(of: first, with: JellyfinUser(id: "stranger", name: "Wrong"))
         #expect(store.accounts().map(\.username) == ["New"])
     }
 

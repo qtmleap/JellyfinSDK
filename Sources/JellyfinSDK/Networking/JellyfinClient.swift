@@ -151,7 +151,12 @@ public final class JellyfinClient: Sendable {
 
     /// - Throws: `JellyfinAPIError`, `JellyfinRequestError`, or `CancellationError` when the calling task is cancelled.
     public func send<R: JellyfinRequestType>(_ request: R) async throws -> R.ResponseType {
-        let session = session
+        try await send(request, as: session)
+    }
+
+    /// Sends `request` with the server and token of `session`, even when another login is current by now. Keeps the
+    /// requests of one operation on the login that started it.
+    func send<R: JellyfinRequestType>(_ request: R, as session: JellyfinSessionSnapshot) async throws -> R.ResponseType {
         guard let serverURL = session.serverURL else { throw JellyfinAPIError.invalidServerURL }
         let authorizer = JellyfinAuthInterceptor(
             metadata: metadata,

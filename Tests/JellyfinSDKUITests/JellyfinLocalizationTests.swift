@@ -29,6 +29,13 @@ struct JellyfinLocalizationTests {
         return keys
     }
 
+    @Test func catalogIsValidJSON() throws {
+        let data = try Data(contentsOf: Self.sources.appending(path: "Resources/Localizable.xcstrings"))
+        let root = try #require(try JSONSerialization.jsonObject(with: data) as? [String: Any])
+        #expect(root["sourceLanguage"] as? String == "en")
+        #expect(root["strings"] is [String: Any])
+    }
+
     @Test func everyKeyIsTranslatedIntoEnglishAndJapanese() throws {
         for (key, entry) in try catalog() {
             let localizations = try #require(entry["localizations"] as? [String: [String: Any]])

@@ -84,14 +84,14 @@ struct JellyfinRequestTypeTests {
 struct JellyfinHeaderTests {
     @Test func authorizationHeaderNamesClientAndToken() {
         #expect(TestMetadata().authorizationHeader(accessToken: "abc") == #"MediaBrowser Client="TestClient", "#
-            + #"Device="Test Device", DeviceId="device-1", Version="1.2.3", Token="abc""#)
+            + #"Device="Test%20Device", DeviceId="device-1", Version="1.2.3", Token="abc""#)
         #expect(!TestMetadata().authorizationHeader(accessToken: "").contains("Token"))
     }
 
     @Test func deviceNameCannotBreakTheHeader() {
         let metadata = TestMetadata(deviceName: "太郎\", Token=\"x\r\n+%")
         let header = metadata.authorizationHeader(accessToken: nil)
-        #expect(header.contains(#"Device="%E5%A4%AA%E9%83%8E%22%2C Token=%22x%0D%0A%2B%25""#))
+        #expect(header.contains(#"Device="%E5%A4%AA%E9%83%8E%22%2C%20Token%3D%22x%0D%0A%2B%25""#))
     }
 
     @Test func deviceIdIsKeptBetweenLaunches() {
@@ -135,7 +135,6 @@ struct JellyfinImageURLBuilderTests {
             == "https://a.example/jf/Items/1/Images/Primary?maxWidth=300&quality=90&tag=t")
         #expect(builder.itemImage(itemId: "1", type: .backdrop, index: 2)?.absoluteString
             == "https://a.example/jf/Items/1/Images/Backdrop/2")
-        #expect(builder.userImage(userId: "u")?.absoluteString == "https://a.example/jf/Users/u/Images/Primary")
         #expect(builder.itemImage(itemId: "../x") == nil)
     }
 

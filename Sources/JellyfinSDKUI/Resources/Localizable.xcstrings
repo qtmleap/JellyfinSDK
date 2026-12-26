@@ -86,19 +86,36 @@
         }
       }
     },
+    "error.endpointObsolete" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "This server version isn’t supported. Make sure the server and app are up to date."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "このサーバーのバージョンには対応していません。サーバーとアプリが最新か確認してください。"
+          }
+        }
+      }
+    },
     "error.forbidden" : {
       "extractionState" : "manual",
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "This account doesn’t have permission."
+            "value" : "Access is restricted. This account may be limited, or remote access may be turned off on this server."
           }
         },
         "ja" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "このアカウントには権限がありません。"
+            "value" : "アクセスが制限されています。アカウントが制限されているか、このサーバーでリモートアクセスが無効になっている可能性があります。"
           }
         }
       }
@@ -184,6 +201,23 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "試行回数が多すぎます。しばらくしてからやり直してください。"
+          }
+        }
+      }
+    },
+    "error.serviceUnavailable" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The server is starting up or temporarily unavailable. Try again shortly."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "サーバーは起動中か、一時的に利用できません。しばらくしてからやり直してください。"
           }
         }
       }

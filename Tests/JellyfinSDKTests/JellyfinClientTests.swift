@@ -99,7 +99,8 @@ struct JellyfinClientTests {
         let request = try #require(sent.values.first)
         #expect(request.url?.absoluteString == "https://a.example/jf/Items/1")
         #expect(request.value(forHTTPHeaderField: "Authorization") == client.authorizationHeaderValue)
-        #expect(request.value(forHTTPHeaderField: "X-Emby-Token") == "tok")
+        #expect(request.value(forHTTPHeaderField: "Authorization")?.contains(#"Token="tok""#) == true)
+        #expect(request.value(forHTTPHeaderField: "X-Emby-Token") == nil)
         #expect(request.value(forHTTPHeaderField: "User-Agent") == "TestClient/1.2.3")
         #expect(request.value(forHTTPHeaderField: "Content-Type") == nil)
     }
@@ -110,14 +111,15 @@ struct JellyfinClientTests {
         await #expect(throws: JellyfinAPIError.unauthorized) { try await client.send(GetItem(requiresAuth: false)) }
         let request = try #require(sent.values.first)
         #expect(request.value(forHTTPHeaderField: "X-Emby-Token") == nil)
-        #expect(request.value(forHTTPHeaderField: "Authorization")?.contains("tok") == false)
+        #expect(request.value(forHTTPHeaderField: "Authorization")?.contains("Token=") == false)
         #expect(unauthorized.values.isEmpty)
     }
 
     /// An empty body also fails serialization; the status must win.
     @Test(arguments: [
         (400, JellyfinAPIError.httpError(statusCode: 400)), (401, .unauthorized), (403, .forbidden), (404, .notFound),
-        (429, .rateLimited(retryAfter: nil)), (500, .httpError(statusCode: 500)), (503, .httpError(statusCode: 503)),
+        (429, .rateLimited(retryAfter: nil)), (500, .httpError(statusCode: 500)), (503, .serviceUnavailable(retryAfter: nil)),
+        (410, .endpointObsolete),
     ])
     func statusDecidesTheError(status: Int, expected: JellyfinAPIError) async {
         for body in ["", "<html>secret</html>"] {
@@ -158,10 +160,13 @@ struct JellyfinClientTests {
     @Test func transientErrors() {
         for error: JellyfinAPIError in [
             .timeout, .networkUnavailable, .transportError(code: ""), .rateLimited(retryAfter: 1), .httpError(statusCode: 502),
+            .serviceUnavailable(retryAfter: nil), .serviceUnavailable(retryAfter: 5),
         ] {
             #expect(error.isTransient)
         }
-        for error: JellyfinAPIError in [.unauthorized, .notFound, .sslError, .cancelled, .httpError(statusCode: 400)] {
+        for error: JellyfinAPIError in [
+            .unauthorized, .notFound, .sslError, .cancelled, .httpError(statusCode: 400), .endpointObsolete,
+        ] {
             #expect(!error.isTransient)
         }
     }
@@ -272,12 +277,15 @@ struct JellyfinClientTests {
     // MARK: - Redirects and Cache
 
     @Test func redirectInsideTheServerIsFollowed() async throws {
+        let sent = Recorder<String?>()
         let (client, _) = client { request in
-            request.url?.lastPathComponent == "1"
+            sent.append(request.value(forHTTPHeaderField: "Authorization"))
+            return request.url?.lastPathComponent == "1"
                 ? StubResponse(statusCode: 302, headers: ["Location": "https://a.example/jf/Items/2"])
                 : .json(#"{"name":"moved"}"#)
         }
         #expect(try await client.send(GetItem()).name == "moved")
+        #expect(sent.values == [client.authorizationHeaderValue, client.authorizationHeaderValue])
     }
 
     @Test(arguments: ["https://evil.example/jf/Items/1", "http://a.example/jf/Items/1", "https://a.example/other"])

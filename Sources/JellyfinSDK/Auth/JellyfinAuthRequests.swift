@@ -54,7 +54,7 @@ enum JellyfinAuthRequests {
         let method = HTTPMethod.get
         let requiresAuth = false
         var queryItems: [URLQueryItem] {
-            [URLQueryItem(name: "Secret", value: secret)]
+            [URLQueryItem(name: "secret", value: secret)]
         }
     }
 
@@ -78,14 +78,11 @@ enum JellyfinAuthRequests {
         }
     }
 
-    struct User: JellyfinRequestType {
+    /// The owner of the token. `/Users/{id}` would also describe any other user, so it proves nothing.
+    struct CurrentUser: JellyfinRequestType {
         typealias ResponseType = UserDTO
-        let path: String
+        let path = "/Users/Me"
         let method = HTTPMethod.get
-
-        init(userId: String) throws {
-            path = try JellyfinPath.build("Users", userId)
-        }
     }
 
     struct Logout: JellyfinRequestType {

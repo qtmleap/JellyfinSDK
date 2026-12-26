@@ -10,6 +10,10 @@ public enum JellyfinAPIError: Error, Sendable, Equatable, LocalizedError {
     case forbidden
     case notFound
     case rateLimited(retryAfter: TimeInterval?)
+    /// HTTP 503: the server is starting, migrating or overloaded. `retryAfter` is in seconds, when the server said so.
+    case serviceUnavailable(retryAfter: TimeInterval?)
+    /// HTTP 410: an old endpoint that this server has turned off.
+    case endpointObsolete
     case httpError(statusCode: Int)
     case quickConnectDisabled
     case quickConnectExpired
@@ -25,7 +29,7 @@ public enum JellyfinAPIError: Error, Sendable, Equatable, LocalizedError {
     /// Whether repeating the same request later may succeed.
     public var isTransient: Bool {
         switch self {
-            case .rateLimited, .networkUnavailable, .timeout, .transportError:
+            case .rateLimited, .serviceUnavailable, .networkUnavailable, .timeout, .transportError:
                 true
             case let .httpError(statusCode):
                 statusCode == 408 || (500 ... 599).contains(statusCode)
@@ -50,14 +54,16 @@ public enum JellyfinAPIError: Error, Sendable, Equatable, LocalizedError {
             case .notFound: "The server could not find the requested item."
             case .rateLimited: "The server received too many requests."
             case let .httpError(statusCode): "The server answered with status \(statusCode)."
-            case .quickConnectDisabled: "Quick Connect is turned off on this server."
-            case .quickConnectExpired: "The Quick Connect code has expired."
+            case .serviceUnavailable: "The server is not ready yet."
+            case .endpointObsolete: "The server no longer supports this request."
             default: transportDescription
         }
     }
 
     private var transportDescription: String {
         switch self {
+            case .quickConnectDisabled: "Quick Connect is turned off on this server."
+            case .quickConnectExpired: "The Quick Connect code has expired."
             case .networkUnavailable: "There is no network connection."
             case .timeout: "The server did not answer in time."
             case .sslError: "A secure connection to the server could not be made."
@@ -71,15 +77,20 @@ public enum JellyfinAPIError: Error, Sendable, Equatable, LocalizedError {
 // MARK: - Mapping
 
 extension JellyfinAPIError {
-    /// - Parameter response: An answer outside 200 ..< 300.
-    init(response: HTTPURLResponse) {
+    /// - Parameters:
+    ///   - response: An answer outside 200 ..< 300.
+    ///   - now: What a `Retry-After` date is compared with.
+    init(response: HTTPURLResponse, now: Date = Date()) {
+        var retryAfter: TimeInterval? {
+            response.value(forHTTPHeaderField: "Retry-After").flatMap { JellyfinRetryAfter.seconds(from: $0, now: now) }
+        }
         switch response.statusCode {
             case 401: self = .unauthorized
             case 403: self = .forbidden
             case 404: self = .notFound
-            case 429:
-                let seconds = response.value(forHTTPHeaderField: "Retry-After").flatMap(TimeInterval.init)
-                self = .rateLimited(retryAfter: seconds.flatMap { $0.isFinite && $0 >= 0 ? $0 : nil })
+            case 410: self = .endpointObsolete
+            case 429: self = .rateLimited(retryAfter: retryAfter)
+            case 503: self = .serviceUnavailable(retryAfter: retryAfter)
             default: self = .httpError(statusCode: response.statusCode)
         }
     }

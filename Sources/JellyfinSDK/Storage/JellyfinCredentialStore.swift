@@ -91,7 +91,9 @@ public final class JellyfinCredentialStore: @unchecked Sendable {
     func updateProfile(of account: JellyfinAccount, with user: JellyfinUser, serverInfo: PublicServerInfo? = nil) {
         transaction {
             var rows = loadRows()
-            guard user.id == account.userId, let index = rows.firstIndex(where: { $0.account.id == account.id })
+            // The server accepts and returns IDs in any case. The stored one stays, because it names the token.
+            guard user.id.caseInsensitiveCompare(account.userId) == .orderedSame,
+                  let index = rows.firstIndex(where: { $0.account.id == account.id })
             else { return }
             rows[index].account = rows[index].account.updating(with: user, serverInfo: serverInfo)
             saveRows(rows)
