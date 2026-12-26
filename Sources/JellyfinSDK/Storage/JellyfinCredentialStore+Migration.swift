@@ -54,19 +54,33 @@ extension JellyfinCredentialStore {
         }
     }
 
+    private func unresolvedUserIds(_ migration: JellyfinRawUserIdMigration) -> Set<String> {
+        Set(defaults.stringArray(forKey: migration.unresolvedUserIdsKey) ?? [])
+    }
+
+    private func setUnresolvedUserIds(_ userIds: Set<String>, _ migration: JellyfinRawUserIdMigration) {
+        if userIds.isEmpty {
+            defaults.removeObject(forKey: migration.unresolvedUserIdsKey)
+        } else {
+            defaults.set(userIds.sorted(), forKey: migration.unresolvedUserIdsKey)
+        }
+    }
+
     /// Moves each old token whose owner is certain. When both tokens exist, the old one is newer: an older app version
     /// signed in again.
     ///
     /// A token seen while several accounts share its user ID belongs to nobody. Its digest is recorded, and once the user
-    /// ID is unique again exactly that token is deleted, never handed to the remaining account.
+    /// ID is unique again exactly that token is deleted, never handed to the remaining account. If it could not be read,
+    /// the user ID is recorded instead, and whatever token is found there later counts as that one.
     private func migrateRawUserIdTokens(_ migration: JellyfinRawUserIdMigration) -> MigrationOutcome {
         let accounts = loadRows().map(\.account)
         let counts = userIdCounts(accounts)
         updateQuarantine(migration, userIdCounts: counts)
 
         var outcome = MigrationOutcome()
-        let quarantined = quarantinedDigests(migration)
-        for account in accounts where counts[account.userId] == 1 && quarantined[account.userId] == nil {
+        // Not reported as unreadable, because the store would then try the old token for the account.
+        let quarantined = unresolvedUserIds(migration).union(quarantinedDigests(migration).keys)
+        for account in accounts where counts[account.userId] == 1 && !quarantined.contains(account.userId) {
             let legacyKey = Self.rawUserIdTokenKey(account.userId)
             do {
                 guard let token = try secrets.string(forKey: legacyKey) else { continue }
@@ -98,9 +112,17 @@ extension JellyfinCredentialStore {
     private func updateQuarantine(_ migration: JellyfinRawUserIdMigration, userIdCounts counts: [String: Int]) {
         let original = quarantinedDigests(migration)
         var digests = original
-        for (userId, count) in counts where count > 1 {
-            if let token = try? secrets.string(forKey: Self.rawUserIdTokenKey(userId)) {
-                digests[userId] = JellyfinAccount.sha256Hex(token)
+        let originallyUnresolved = unresolvedUserIds(migration)
+        var unresolved = originallyUnresolved
+        for userId in originallyUnresolved.union(counts.filter { $0.value > 1 }.keys) {
+            do {
+                if let token = try secrets.string(forKey: Self.rawUserIdTokenKey(userId)) {
+                    digests[userId] = JellyfinAccount.sha256Hex(token)
+                }
+                unresolved.remove(userId)
+            } catch {
+                // An earlier digest does not help: the token may have changed since.
+                unresolved.insert(userId)
             }
         }
         for (userId, digest) in digests where counts[userId] ?? 0 <= 1 {
@@ -116,6 +138,8 @@ extension JellyfinCredentialStore {
             }
         }
         if digests != original { setQuarantinedDigests(digests, migration) }
+        // Last, so that being stopped halfway leaves at least one of the two records.
+        if unresolved != originallyUnresolved { setUnresolvedUserIds(unresolved, migration) }
     }
 
     /// Records the token as used up before deleting it, so that a failed deletion can never let it replace a later login.

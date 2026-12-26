@@ -182,6 +182,21 @@ struct JellyfinProtocolClientTests {
         #expect(unauthorized.withLock { $0 } == 0)
     }
 
+    /// Quick Connect is turned off after the server said that it is on.
+    @Test func quickConnectTurnedOffMeanwhileDoesNotEndTheLogin() async {
+        let (client, transport) = makeClient { $0.url?.path == "/jf/QuickConnect/Enabled" ? .json("true") : .status(401) }
+        let unauthorized = OSAllocatedUnfairLock(initialState: 0)
+        client.setOnUnauthorized { _ in unauthorized.withLock { $0 += 1 } }
+        await #expect(throws: JellyfinAPIError.unauthorized) { try await client.authorizeQuickConnect(code: "1") }
+        #expect(transport.requests.map(route) == [
+            "GET https://a.example/jf/QuickConnect/Enabled", "POST https://a.example/jf/QuickConnect/Authorize",
+        ])
+        #expect(unauthorized.withLock { $0 } == 0)
+
+        await #expect(throws: JellyfinAPIError.unauthorized) { try await client.currentUser() }
+        #expect(unauthorized.withLock { $0 } == 1, "other requests still report it")
+    }
+
     @Test func quickConnectCodeIsAuthorizedAsTheCurrentUser() async throws {
         let (client, transport) = makeClient { _ in .json("true") }
         #expect(try await client.authorizeQuickConnect(code: "123456"))

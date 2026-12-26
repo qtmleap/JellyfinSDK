@@ -247,6 +247,7 @@ struct JellyfinAuthServiceTests {
         for (response, expected): (StubResponse, JellyfinStoredSessionStatus) in [
             (.json(#"{"Id":"A","Name":"n"}"#), .valid), (.json(#"{"Id":"z","Name":"n"}"#), .unauthorized),
             (.status(401), .unauthorized), (.status(403), .forbidden), (.status(404), .unauthorized),
+            (.status(400), .unauthorized),
             (.status(500), .unreachable), (.json("?"), .unreachable),
         ] {
             let (service, _) = service { _ in response }

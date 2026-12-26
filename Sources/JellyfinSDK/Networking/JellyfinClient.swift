@@ -156,13 +156,20 @@ public final class JellyfinClient: Sendable {
 
     /// Sends `request` with the server and token of `session`, even when another login is current by now. Keeps the
     /// requests of one operation on the login that started it.
-    func send<R: JellyfinRequestType>(_ request: R, as session: JellyfinSessionSnapshot) async throws -> R.ResponseType {
+    /// - Parameter reportsUnauthorized: `false` when a 401 to `request` does not mean that the login was refused. It is
+    ///   still thrown.
+    func send<R: JellyfinRequestType>(
+        _ request: R,
+        as session: JellyfinSessionSnapshot,
+        reportsUnauthorized: Bool = true,
+    ) async throws -> R.ResponseType {
         guard let serverURL = session.serverURL else { throw JellyfinAPIError.invalidServerURL }
         let authorizer = JellyfinAuthInterceptor(
             metadata: metadata,
             accessToken: request.requiresAuth ? session.accessToken : nil,
             epoch: session.epoch,
             state: state,
+            reportsUnauthorized: reportsUnauthorized,
         )
         do {
             return try await transport.send(request, to: serverURL, authorizer: authorizer)

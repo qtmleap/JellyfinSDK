@@ -75,6 +75,11 @@ public struct JellyfinSingleAccountMigration: Sendable {
 public struct JellyfinRawUserIdMigration: Sendable {
     /// Digests of old tokens that must never be given to an account, by user ID.
     let quarantinedTokensKey: String
+    /// User IDs whose old token could not be read while it was ambiguous, so that it has no digest yet.
+    var unresolvedUserIdsKey: String {
+        quarantinedTokensKey + ".unresolved"
+    }
+
     /// The old pointer to the active account. Still written, so that an older app version finds it.
     let currentUserIdKey: String
 

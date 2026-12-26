@@ -57,18 +57,21 @@ public extension JellyfinClient {
 
     /// Signs another device in as the current user, with the code that device shows.
     /// - Throws: `JellyfinAPIError.quickConnectDisabled`, `.notFound` for a code that is wrong or has expired,
-    ///   `.decodingError` when the server does not clearly say that Quick Connect is on, or `.cancelled` when the login
-    ///   changes before the code is sent.
+    ///   `.decodingError` when the server does not clearly say that Quick Connect is on, `.cancelled` when the login
+    ///   changes before the code is sent, or `.unauthorized` when Quick Connect was turned off in between or the login is
+    ///   no longer valid. The server does not tell those two apart, so this alone is not reported as a refused login.
     @discardableResult
     func authorizeQuickConnect(code: String) async throws -> Bool {
         // The user approved the code for this login, so no other one may authorize it.
         let session = session
-        // With Quick Connect turned off the server answers 401, which would be reported as a refused login. Ask first.
+        // With Quick Connect turned off the server answers 401, as it does for a refused login. Ask first.
         let answer = try await send(JellyfinAuthRequests.QuickConnectEnabled(), as: session)
         guard sessionEpoch == session.epoch else { throw JellyfinAPIError.cancelled }
         guard try JellyfinJSON.decode(Bool.self, from: answer, statusCode: 200, emptyResponseCodes: []) else {
             throw JellyfinAPIError.quickConnectDisabled
         }
-        return try await send(JellyfinUserRequests.AuthorizeQuickConnect(code: code), as: session)
+        return try await send(
+            JellyfinUserRequests.AuthorizeQuickConnect(code: code), as: session, reportsUnauthorized: false,
+        )
     }
 }

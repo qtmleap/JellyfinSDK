@@ -11,17 +11,21 @@ public final class JellyfinAuthInterceptor: RequestInterceptor {
     private let epoch: Int
     /// `nil` for requests outside of the client's session, whose 401 says nothing about it.
     private let state: JellyfinSessionState?
+    /// `false` for an endpoint that answers 401 for reasons other than the login.
+    private let reportsUnauthorized: Bool
 
     init(
         metadata: any JellyfinDeviceMetadataProvider,
         accessToken: String?,
         epoch: Int = 0,
         state: JellyfinSessionState? = nil,
+        reportsUnauthorized: Bool = true,
     ) {
         self.metadata = metadata
         self.accessToken = accessToken.nonEmpty
         self.epoch = epoch
         self.state = state
+        self.reportsUnauthorized = reportsUnauthorized
     }
 
     /// Whether the login of this request is still the client's current one.
@@ -46,7 +50,7 @@ public final class JellyfinAuthInterceptor: RequestInterceptor {
     ///   - requestID: Identifies the request, because one answer may be reported more than once.
     public func didReceive(statusCode: Int, for _: URLRequest?, requestID: UUID) {
         // A 401 to an anonymous request says nothing about the session.
-        guard statusCode == 401, let accessToken else { return }
+        guard reportsUnauthorized, statusCode == 401, let accessToken else { return }
         state?.reportUnauthorized(token: accessToken, epoch: epoch, requestID: requestID)
     }
 
