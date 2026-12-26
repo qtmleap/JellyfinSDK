@@ -97,4 +97,35 @@ struct JellyfinLoginModelTests {
         #expect(harness.model.step == .server)
         #expect(harness.model.serverInput == Fixtures.serverURL.absoluteString)
     }
+
+    @Test func changingServerDropsEverythingFromTheExpiredAccount() async {
+        let harness = Harness(
+            mode: .reauthenticate(
+                server: Fixtures.info(),
+                serverURL: Fixtures.serverURL,
+                username: "alice",
+                expiredMessage: "Expired",
+                locksServer: false,
+            ),
+        )
+        await harness.provider.script(authentications: [.failure(JellyfinAPIError.unauthorized)])
+        harness.model.password = "old"
+        await harness.model.signIn()?.value
+        #expect(harness.model.errorMessage != nil)
+
+        harness.model.changeServer()
+
+        #expect(harness.model.username.isEmpty)
+        #expect(harness.model.password.isEmpty)
+        #expect(harness.model.errorMessage == nil)
+        #expect(harness.model.expiredMessage == nil)
+
+        // Nor does any of it come back on the next server.
+        harness.model.serverInput = "other.example.com"
+        await harness.model.connect()?.value
+        #expect(harness.model.step == .signIn)
+        #expect(harness.model.username.isEmpty)
+        #expect(harness.model.expiredMessage == nil)
+        #expect(!harness.model.canSignIn)
+    }
 }

@@ -63,8 +63,9 @@ struct JellyfinReauthenticationMatrixTests {
         #expect(harness.model.step == (locksServer ? .signIn : .server))
         #expect(harness.model.discoveredServer == (locksServer ? Fixtures.server() : nil))
         #expect(harness.model.serverInput == Fixtures.serverURL.absoluteString)
-        // The reason for being here outlives the change of server.
-        #expect(harness.model.expiredMessage == message)
+        // The account and the reason for being here belong to the server that was left.
+        #expect(harness.model.username == (locksServer ? "bob" : ""))
+        #expect(harness.model.expiredMessage == (locksServer ? message : nil))
         #expect(await harness.provider.discoveredInputs.isEmpty)
     }
 
