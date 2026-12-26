@@ -190,7 +190,8 @@ public actor JellyfinAuthService: JellyfinAuthProvider {
             guard let token = try store.accessToken(for: account) else { return .unauthorized }
             let user = try await fetchUser(of: account, accessToken: token)
             return user.id.caseInsensitiveCompare(account.userId) == .orderedSame ? .valid : .unauthorized
-        } catch JellyfinAPIError.unauthorized, JellyfinAPIError.notFound {
+        } catch JellyfinAPIError.unauthorized, JellyfinAPIError.notFound, JellyfinAPIError.httpError(statusCode: 400) {
+            // `/Users/Me` answers 400 when the token does not lead to a user.
             return .unauthorized
         } catch JellyfinAPIError.forbidden {
             return .forbidden

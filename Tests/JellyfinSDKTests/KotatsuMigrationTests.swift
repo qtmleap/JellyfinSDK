@@ -130,6 +130,57 @@ struct KotatsuMigrationTests {
         #expect(secrets.values.isEmpty)
     }
 
+    /// The token could not be read while it was ambiguous, so there is no digest that tells it from a later one.
+    @Test func tokenThatWasUnreadableWhileAmbiguousBelongsToNobody() throws {
+        let unresolvedKey = "app.jellyfin.tvos.quarantinedLegacyTokens.unresolved"
+        seed([json(first), json(second)])
+        secrets.values = [legacyKey: "ambiguous", key(second): "tb"]
+        secrets.faults.reads = [legacyKey]
+        #expect(keys(store.accounts()) == keys([first, second]))
+        #expect(try store.remove(second) == "tb")
+        #expect(try store.accessToken(for: first) == nil)
+        #expect(test.defaults.stringArray(forKey: unresolvedKey) == ["shared"])
+
+        // Readable again, but not yet deletable: from here on the digest has to protect it.
+        secrets.faults = .init()
+        secrets.faults.removals = [legacyKey]
+        #expect(try store.accessToken(for: first) == nil)
+        #expect(secrets.values == [legacyKey: "ambiguous"])
+        #expect(test.defaults.object(forKey: unresolvedKey) == nil)
+
+        secrets.faults = .init()
+        #expect(try store.accessToken(for: first) == nil)
+        #expect(secrets.values.isEmpty)
+        #expect(test.defaults.object(forKey: "app.jellyfin.tvos.quarantinedLegacyTokens") == nil)
+
+        secrets.values[legacyKey] = "fresh login of an older version"
+        #expect(try store.accessToken(for: first) == "fresh login of an older version")
+    }
+
+    /// The recorded digest is that of an earlier token, so it cannot recognize the one that is there now.
+    @Test func unreadableTokenIsNotJudgedByAnOlderDigest() throws {
+        seed([json(first), json(second)])
+        secrets.values = [legacyKey: "ambiguous"]
+        _ = store.accounts()
+        secrets.values = [legacyKey: "changed"]
+        secrets.faults.reads = [legacyKey]
+        try store.remove(second)
+        secrets.faults = .init()
+        #expect(try store.accessToken(for: first) == nil)
+        #expect(secrets.values.isEmpty)
+    }
+
+    /// An entry that turns out to be missing leaves nothing behind that could condemn a later login.
+    @Test func unreadableEntryThatIsMissingIsForgotten() throws {
+        seed([json(first), json(second)])
+        secrets.faults.reads = [legacyKey]
+        try store.remove(second)
+        secrets.faults = .init()
+        #expect(try store.accessToken(for: first) == nil)
+        secrets.values[legacyKey] = "fresh login of an older version"
+        #expect(try store.accessToken(for: first) == "fresh login of an older version")
+    }
+
     /// The Keychain claims to have deleted the token. Forgetting the digest would hand it to the remaining account.
     @Test func quarantineOutlivesADeletionThatDidNothing() throws {
         let digestsKey = "app.jellyfin.tvos.quarantinedLegacyTokens"

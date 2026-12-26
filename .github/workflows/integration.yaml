@@ -213,16 +213,8 @@ jobs:
             echo "GIT_TERMINAL_PROMPT=0"
           } >> "$GITHUB_ENV"
 
-      - name: Cache SwiftPM
-        uses: actions/cache@v6
-        with:
-          path: |
-            .build
-            ~/Library/Caches/org.swift.swiftpm
-          key: spm-${{ runner.os }}-${{ hashFiles('Package.resolved', 'Package.swift') }}
-          restore-keys: |
-            spm-${{ runner.os }}-
-
+      # Never cache `.build` or SwiftPM's own cache here: both hold checkouts of the private QuantumLeap, and the caches of
+      # a public repository can be read by pull requests from forks.
       - name: Build (including tests)
         env:
           PLL_SOURCE_PACKAGES_PATH: ${{ github.workspace }}/.build
