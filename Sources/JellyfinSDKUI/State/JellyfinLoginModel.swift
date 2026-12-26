@@ -14,8 +14,8 @@ public final class JellyfinLoginModel {
     }
 
     public let configuration: JellyfinLoginConfiguration
-    /// Why the user was sent back here, in re-authentication mode.
-    public let expiredMessage: String?
+    /// Why the user was sent back here, in re-authentication mode. Gone once the server is changed.
+    public internal(set) var expiredMessage: String?
 
     public internal(set) var step: Step = .server
     public var serverInput = "" {
@@ -153,12 +153,15 @@ public final class JellyfinLoginModel {
         return task
     }
 
-    /// Also abandons a pending Quick Connect, so its late answers cannot sign in to the previous server.
+    /// Drops everything that belonged to the previous server, and abandons a pending Quick Connect
+    /// so its late answers cannot sign in there.
     public func changeServer() {
         guard !isServerLocked, !isAuthenticationPending else { return }
         discardQuickConnect()
+        username = ""
         password = ""
         errorMessage = nil
+        expiredMessage = nil
         discoveredServer = nil
         step = .server
     }
