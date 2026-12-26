@@ -16,6 +16,8 @@ public struct DefaultJellyfinDeviceMetadataProvider: JellyfinDeviceMetadataProvi
     public let deviceId: String
 
     /// Reads the device ID stored under `deviceIdKey`, or creates and stores one.
+    ///
+    /// Blank values are replaced, because the server refuses to sign in a client that leaves one out.
     /// - Parameter deviceIdKey: The key the app already uses, so that existing logins keep their device.
     public init(
         clientName: String,
@@ -24,9 +26,9 @@ public struct DefaultJellyfinDeviceMetadataProvider: JellyfinDeviceMetadataProvi
         deviceName: String? = nil,
         defaults: UserDefaults = .standard,
     ) {
-        self.clientName = clientName
-        self.clientVersion = clientVersion ?? Self.bundleVersion
-        self.deviceName = deviceName ?? Self.hardwareName
+        self.clientName = clientName.nonEmpty ?? Self.bundleValue("CFBundleName") ?? "Jellyfin Client"
+        self.clientVersion = clientVersion.nonEmpty ?? Self.bundleValue("CFBundleShortVersionString") ?? "1.0.0"
+        self.deviceName = deviceName.nonEmpty ?? Self.hardwareName
         if let stored = defaults.string(forKey: deviceIdKey).nonEmpty {
             deviceId = stored
         } else {
@@ -35,8 +37,8 @@ public struct DefaultJellyfinDeviceMetadataProvider: JellyfinDeviceMetadataProvi
         }
     }
 
-    private static var bundleVersion: String {
-        (Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String).nonEmpty ?? "1.0.0"
+    private static func bundleValue(_ key: String) -> String? {
+        (Bundle.main.object(forInfoDictionaryKey: key) as? String).nonEmpty
     }
 
     /// The kind of device, not the name its owner gave it, which would be personal data.
@@ -65,16 +67,25 @@ extension JellyfinDeviceMetadataProvider {
     }
 
     var userAgent: String {
-        "\(Self.escaped(clientName))/\(Self.escaped(clientVersion))"
+        "\(Self.productToken(clientName) ?? "JellyfinSDK")/\(Self.productToken(clientVersion) ?? "1.0.0")"
     }
 
-    /// The server URL-decodes the values, so quotes, line breaks and non-ASCII names survive when percent-encoded.
+    /// The server URL-decodes the values, so any text survives when everything but RFC 3986's unreserved characters is
+    /// percent-encoded.
     private static func escaped(_ value: String) -> String {
-        value.addingPercentEncoding(withAllowedCharacters: headerCharacters) ?? ""
+        value.utf8.map { byte in
+            unreservedBytes.contains(byte) ? String(UnicodeScalar(byte)) : String(format: "%%%02X", byte)
+        }.joined()
+    }
+
+    /// A `token` of RFC 9110, the only thing allowed on either side of the slash. Nobody decodes this header, so other
+    /// characters become hyphens. `nil` when nothing is left.
+    private static func productToken(_ value: String) -> String? {
+        let words = value.split { !($0.isASCII && tokenCharacters.contains($0)) }
+        return words.isEmpty ? nil : words.joined(separator: "-")
     }
 }
 
-private let headerCharacters: CharacterSet = {
-    let printable = CharacterSet(charactersIn: Unicode.Scalar(0x20 as UInt8) ... Unicode.Scalar(0x7E as UInt8))
-    return printable.subtracting(CharacterSet(charactersIn: "\"%+,\\"))
-}()
+private let alphanumerics = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789"
+private let unreservedBytes = Set((alphanumerics + "-._~").utf8)
+private let tokenCharacters = Set(alphanumerics + "!#$%&'*+-.^_`|~")

@@ -5,6 +5,9 @@ public enum JellyfinStoredSessionStatus: Sendable, Equatable {
     case valid
     /// The server refused the token, or no token is stored.
     case unauthorized
+    /// The token is valid, but the user may not connect now or from here (parental schedule, no remote access). Keep the
+    /// login and try again later.
+    case forbidden
     /// The server could not be asked. Says nothing about the token.
     case unreachable
 }
@@ -50,7 +53,7 @@ public actor JellyfinAuthService: JellyfinAuthProvider {
         var firstFailure: JellyfinAPIError?
         for url in try JellyfinServerURL.candidateURLs(for: rawInput) {
             do {
-                let info = try await snapshot(url).send(JellyfinAuthRequests.PublicInfo()).domain
+                let info = try await snapshot(url).send(JellyfinAuthRequests.PublicInfo()).domain()
                 return try await DiscoveredServer(
                     serverURL: url,
                     info: info,
@@ -86,13 +89,14 @@ public actor JellyfinAuthService: JellyfinAuthProvider {
         let request = JellyfinAuthRequests.AuthenticateByName(
             payload: .init(username: username, password: password),
         )
-        return try await snapshot(serverURL).send(request).session(serverURL: serverURL, serverInfo: serverInfo)
+        return try await snapshot(serverURL).send(request)
+            .session(serverURL: serverURL, serverInfo: serverInfo, username: username)
     }
 
     public func initiateQuickConnect(serverURL: URL) async throws -> QuickConnectSession {
         do {
-            let result = try await snapshot(serverURL).send(JellyfinAuthRequests.InitiateQuickConnect())
-            return QuickConnectSession(secret: result.secret, code: result.code, serverURL: serverURL)
+            return try await snapshot(serverURL).send(JellyfinAuthRequests.InitiateQuickConnect())
+                .session(serverURL: serverURL)
         } catch JellyfinAPIError.unauthorized {
             throw JellyfinAPIError.quickConnectDisabled
         }
@@ -106,7 +110,8 @@ public actor JellyfinAuthService: JellyfinAuthProvider {
         do {
             let status = try await snapshot.send(JellyfinAuthRequests.PollQuickConnect(secret: session.secret))
             guard status.authenticated == true else { return .pending }
-            let request = JellyfinAuthRequests.AuthenticateWithQuickConnect(payload: .init(secret: session.secret))
+            let secret = status.secret.nonEmpty ?? session.secret
+            let request = JellyfinAuthRequests.AuthenticateWithQuickConnect(payload: .init(secret: secret))
             let result = try await snapshot.send(request)
             return try .authenticated(result.session(serverURL: session.serverURL, serverInfo: serverInfo))
         } catch JellyfinAPIError.notFound {
@@ -178,15 +183,17 @@ public actor JellyfinAuthService: JellyfinAuthProvider {
 
     // MARK: - Checking Accounts
 
-    /// Asks the server whether it still accepts the stored token of `account`. Check for cancellation afterwards: a
+    /// Asks the server whether the stored token of `account` still belongs to its user. Check for cancellation afterwards: a
     /// cancelled check returns `.unreachable`.
     public func validateStoredSession(of account: JellyfinAccount) async -> JellyfinStoredSessionStatus {
         do {
             guard let token = try store.accessToken(for: account) else { return .unauthorized }
             let user = try await fetchUser(of: account, accessToken: token)
             return user.id.caseInsensitiveCompare(account.userId) == .orderedSame ? .valid : .unauthorized
-        } catch JellyfinAPIError.unauthorized, JellyfinAPIError.forbidden, JellyfinAPIError.notFound {
+        } catch JellyfinAPIError.unauthorized, JellyfinAPIError.notFound {
             return .unauthorized
+        } catch JellyfinAPIError.forbidden {
+            return .forbidden
         } catch {
             return .unreachable
         }
@@ -194,7 +201,7 @@ public actor JellyfinAuthService: JellyfinAuthProvider {
 
     private func fetchUser(of account: JellyfinAccount, accessToken: String) async throws -> JellyfinUser {
         try await snapshot(account.serverURL, accessToken: accessToken)
-            .send(JellyfinAuthRequests.User(userId: account.userId)).domain
+            .send(JellyfinAuthRequests.CurrentUser()).domain(fallbackName: account.username)
     }
 
     /// Keeps the stored name and avatar up to date, and asks for the server's identity when a migrated account lacks it.
@@ -204,7 +211,7 @@ public actor JellyfinAuthService: JellyfinAuthProvider {
             guard let user = try? await fetchUser(of: account, accessToken: accessToken) else { return }
             var serverInfo: PublicServerInfo?
             if account.serverId == nil {
-                serverInfo = try? await snapshot(account.serverURL).send(JellyfinAuthRequests.PublicInfo()).domain
+                serverInfo = try? await snapshot(account.serverURL).send(JellyfinAuthRequests.PublicInfo()).domain()
             }
             guard !Task.isCancelled, generation == selectionGeneration else { return }
             store.updateProfile(of: account, with: user, serverInfo: serverInfo)

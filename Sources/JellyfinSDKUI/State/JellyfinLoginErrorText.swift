@@ -50,32 +50,51 @@ enum JellyfinLoginErrorText {
         }
     }
 
+    /// None of the switches below has a `default`, so a new `JellyfinAPIError` case fails to compile until it is
+    /// localized.
     private static func message(for error: JellyfinAPIError, context: Context) -> String {
-        if case .unauthorized = error, context == .password {
-            return JellyfinStrings.string("error.credentials")
-        }
-        if case let .httpError(statusCode) = error {
-            return JellyfinStrings.string("error.http \(String(statusCode))")
-        }
-        return rejectionMessage(for: error) ?? connectionMessage(for: error)
+        accessMessage(for: error, context: context)
+            ?? serverMessage(for: error)
+            ?? connectionMessage(for: error)
     }
 
-    /// Failures where the server answered.
-    private static func rejectionMessage(for error: JellyfinAPIError) -> String? {
+    /// The server refused who is asking or how.
+    private static func accessMessage(for error: JellyfinAPIError, context: Context) -> String? {
         switch error {
             case .unauthorized:
-                JellyfinStrings.string("error.unauthorized")
+                if context == .password {
+                    JellyfinStrings.string("error.credentials")
+                } else {
+                    JellyfinStrings.string("error.unauthorized")
+                }
             case .forbidden:
                 JellyfinStrings.string("error.forbidden")
-            case .notFound:
-                JellyfinStrings.string("error.notFound")
             case .rateLimited:
                 JellyfinStrings.string("error.rateLimited")
             case .quickConnectDisabled:
                 JellyfinStrings.string("error.quickConnectDisabled")
             case .quickConnectExpired:
                 JellyfinStrings.string("quickConnect.expired")
-            default:
+            case .invalidServerURL, .notFound, .serviceUnavailable, .endpointObsolete, .httpError, .networkUnavailable,
+                 .timeout, .sslError, .transportError, .decodingError, .cancelled:
+                nil
+        }
+    }
+
+    /// Other failures where the server answered.
+    private static func serverMessage(for error: JellyfinAPIError) -> String? {
+        switch error {
+            case .notFound:
+                JellyfinStrings.string("error.notFound")
+            case .serviceUnavailable:
+                JellyfinStrings.string("error.serviceUnavailable")
+            case .endpointObsolete:
+                JellyfinStrings.string("error.endpointObsolete")
+            case let .httpError(statusCode):
+                JellyfinStrings.string("error.http \(String(statusCode))")
+            case .invalidServerURL, .unauthorized, .forbidden, .rateLimited, .quickConnectDisabled,
+                 .quickConnectExpired, .networkUnavailable, .timeout, .sslError, .transportError, .decodingError,
+                 .cancelled:
                 nil
         }
     }
@@ -95,7 +114,8 @@ enum JellyfinLoginErrorText {
                 JellyfinStrings.string("error.transport")
             case .decodingError:
                 JellyfinStrings.string("error.decoding")
-            default:
+            case .cancelled, .unauthorized, .forbidden, .notFound, .rateLimited, .serviceUnavailable,
+                 .endpointObsolete, .httpError, .quickConnectDisabled, .quickConnectExpired:
                 JellyfinStrings.string("error.unknown")
         }
     }

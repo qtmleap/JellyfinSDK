@@ -64,7 +64,8 @@ public final class AlamofireJellyfinTransport: JellyfinTransport {
         scope: ServerScope,
     ) async throws -> (Data, HTTPURLResponse) {
         let redirector = Redirector(behavior: .modify { _, redirected, _ in
-            scope.contains(redirected.url) ? redirected : nil
+            // `URLSession` drops the `Authorization` header when it follows a redirect.
+            scope.contains(redirected.url) ? authorizer.authorized(redirected) : nil
         })
         // The cache does not tell accounts apart, so an answer that arrives after a sign-out must not be stored.
         let cacher = ResponseCacher(behavior: .modify { _, response in

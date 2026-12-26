@@ -97,7 +97,7 @@ struct JellyfinAuthServiceTests {
         #expect(request.url?.absoluteString == "https://a.example/jf/Users/AuthenticateByName")
         let body = try JSONDecoder().decode([String: String].self, from: request.httpBody ?? Data())
         #expect(body == ["Username": "alice", "Pw": "p\"w"])
-        #expect(request.value(forHTTPHeaderField: "X-Emby-Token") == nil)
+        #expect(request.value(forHTTPHeaderField: "Authorization")?.contains("Token=") == false)
         #expect(secrets.values == ["unrelated": "old"])
         #expect(service.store.accounts().isEmpty && service.client.accessToken == nil)
     }
@@ -123,7 +123,7 @@ struct JellyfinAuthServiceTests {
         #expect(transport.requests.first?.httpMethod == "POST")
         #expect(transport.requests.first?.value(forHTTPHeaderField: "Content-Type") == nil)
         #expect(try await service.pollQuickConnect(session, serverInfo: nil) == .pending)
-        #expect(sentURLs(transport).last == "https://a.example/QuickConnect/Connect?Secret=s%2B1")
+        #expect(sentURLs(transport).last == "https://a.example/QuickConnect/Connect?secret=s%2B1")
 
         let (disabled, _) = self.service { _ in .status(401) }
         await #expect(throws: JellyfinAPIError.quickConnectDisabled) {
@@ -201,7 +201,7 @@ struct JellyfinAuthServiceTests {
         try await service.signOut(account("a"))
         let logout = try #require(transport.requests.first)
         #expect(logout.url?.path == "/Sessions/Logout" && logout.httpMethod == "POST")
-        #expect(logout.value(forHTTPHeaderField: "X-Emby-Token") == "ta")
+        #expect(logout.value(forHTTPHeaderField: "Authorization")?.contains(#"Token="ta""#) == true)
         #expect(secrets.values[key] == "again")
         #expect(service.client.accessToken == nil)
     }
@@ -246,7 +246,7 @@ struct JellyfinAuthServiceTests {
     @Test func storedSessionCheck() async throws {
         for (response, expected): (StubResponse, JellyfinStoredSessionStatus) in [
             (.json(#"{"Id":"A","Name":"n"}"#), .valid), (.json(#"{"Id":"z","Name":"n"}"#), .unauthorized),
-            (.status(401), .unauthorized), (.status(403), .unauthorized), (.status(404), .unauthorized),
+            (.status(401), .unauthorized), (.status(403), .forbidden), (.status(404), .unauthorized),
             (.status(500), .unreachable), (.json("?"), .unreachable),
         ] {
             let (service, _) = service { _ in response }

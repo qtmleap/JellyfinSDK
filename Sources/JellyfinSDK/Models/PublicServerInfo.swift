@@ -7,6 +7,8 @@ public struct PublicServerInfo: Codable, Sendable, Equatable {
     public let version: String?
     public let localAddress: String?
     public let startupWizardCompleted: Bool?
+    /// "Jellyfin Server" for Jellyfin. Tells it apart from servers with a similar API.
+    public let productName: String?
 
     public init(
         id: String,
@@ -14,22 +16,25 @@ public struct PublicServerInfo: Codable, Sendable, Equatable {
         version: String? = nil,
         localAddress: String? = nil,
         startupWizardCompleted: Bool? = nil,
+        productName: String? = nil,
     ) {
         self.id = id
         self.serverName = serverName
         self.version = version
         self.localAddress = localAddress
         self.startupWizardCompleted = startupWizardCompleted
+        self.productName = productName
     }
 }
 
 /// Response of `GET /System/Info/Public`.
 struct PublicServerInfoDTO: Decodable {
-    let id: String
+    let id: String?
     let serverName: String?
     let version: String?
     let localAddress: String?
     let startupWizardCompleted: Bool?
+    let productName: String?
 
     private enum CodingKeys: String, CodingKey {
         case id = "Id"
@@ -37,15 +42,19 @@ struct PublicServerInfoDTO: Decodable {
         case version = "Version"
         case localAddress = "LocalAddress"
         case startupWizardCompleted = "StartupWizardCompleted"
+        case productName = "ProductName"
     }
 
-    var domain: PublicServerInfo {
-        PublicServerInfo(
+    /// - Throws: `JellyfinAPIError.decodingError` without an ID, which every Jellyfin server has, even before its setup.
+    func domain() throws -> PublicServerInfo {
+        guard let id = id.nonEmpty else { throw JellyfinAPIError.decodingError(kind: "empty server ID") }
+        return PublicServerInfo(
             id: id,
             serverName: serverName.nonEmpty ?? "Jellyfin",
             version: version.nonEmpty,
             localAddress: localAddress.nonEmpty,
             startupWizardCompleted: startupWizardCompleted,
+            productName: productName.nonEmpty,
         )
     }
 }
@@ -60,6 +69,13 @@ public struct DiscoveredServer: Sendable, Equatable {
         self.serverURL = serverURL
         self.info = info
         self.quickConnectEnabled = quickConnectEnabled
+    }
+}
+
+extension String {
+    /// The value unless it is blank.
+    var nonEmpty: String? {
+        Optional(self).nonEmpty
     }
 }
 

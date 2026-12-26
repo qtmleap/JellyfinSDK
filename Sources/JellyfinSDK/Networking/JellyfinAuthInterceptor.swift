@@ -34,7 +34,6 @@ public final class JellyfinAuthInterceptor: RequestInterceptor {
     public func authorized(_ request: URLRequest) -> URLRequest {
         var request = request
         request.setValue(metadata.authorizationHeader(accessToken: accessToken), forHTTPHeaderField: "Authorization")
-        request.setValue(accessToken, forHTTPHeaderField: "X-Emby-Token")
         request.setValue(metadata.userAgent, forHTTPHeaderField: "User-Agent")
         if request.value(forHTTPHeaderField: "Accept") == nil {
             request.setValue("application/json", forHTTPHeaderField: "Accept")
@@ -43,12 +42,12 @@ public final class JellyfinAuthInterceptor: RequestInterceptor {
     }
 
     /// - Parameters:
-    ///   - request: The request as it was sent.
+    ///   - request: The request as it was sent. Not needed to tell whether it carried a token: this object added it.
     ///   - requestID: Identifies the request, because one answer may be reported more than once.
-    public func didReceive(statusCode: Int, for request: URLRequest?, requestID: UUID) {
+    public func didReceive(statusCode: Int, for _: URLRequest?, requestID: UUID) {
         // A 401 to an anonymous request says nothing about the session.
-        guard statusCode == 401, let token = request?.value(forHTTPHeaderField: "X-Emby-Token").nonEmpty else { return }
-        state?.reportUnauthorized(token: token, epoch: epoch, requestID: requestID)
+        guard statusCode == 401, let accessToken else { return }
+        state?.reportUnauthorized(token: accessToken, epoch: epoch, requestID: requestID)
     }
 
     // MARK: - RequestInterceptor

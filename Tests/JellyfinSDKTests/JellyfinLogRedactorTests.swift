@@ -192,6 +192,8 @@ struct JellyfinLogRedactorTests {
         (JellyfinAPIError.transportError(code: "SECRET"), "transportError"),
         (.decodingError(kind: "SECRET"), "decodingError"), (.httpError(statusCode: 502), "httpError#502"),
         (.rateLimited(retryAfter: 5), "rateLimited"), (.unauthorized, "unauthorized"), (.timeout, "timeout"),
+        (.serviceUnavailable(retryAfter: 5), "serviceUnavailable"), (.endpointObsolete, "endpointObsolete"),
+        (.quickConnectDisabled, "quickConnectDisabled"), (.quickConnectExpired, "quickConnectExpired"),
     ])
     func errorKindOfAPIErrorsIsAFixedTag(error: JellyfinAPIError, expected: String) {
         #expect(JellyfinLogRedactor.errorKind(error) == expected)

@@ -87,11 +87,19 @@ public struct AuthenticatedSession: Sendable, Equatable, CustomStringConvertible
     public let account: JellyfinAccount
     public let accessToken: String
     public let serverInfo: PublicServerInfo?
+    /// The server's name for this login, which remote control and capability reports refer to.
+    public let sessionId: String?
 
-    public init(account: JellyfinAccount, accessToken: String, serverInfo: PublicServerInfo? = nil) {
+    public init(
+        account: JellyfinAccount,
+        accessToken: String,
+        serverInfo: PublicServerInfo? = nil,
+        sessionId: String? = nil,
+    ) {
         self.account = account
         self.accessToken = accessToken
         self.serverInfo = serverInfo
+        self.sessionId = sessionId
     }
 
     public var description: String {
@@ -107,7 +115,7 @@ public struct AuthenticatedSession: Sendable, Equatable, CustomStringConvertible
 
 struct UserDTO: Decodable {
     let id: String
-    let name: String
+    let name: String?
     let primaryImageTag: String?
 
     private enum CodingKeys: String, CodingKey {
@@ -116,28 +124,49 @@ struct UserDTO: Decodable {
         case primaryImageTag = "PrimaryImageTag"
     }
 
-    var domain: JellyfinUser {
-        JellyfinUser(id: id, name: name, primaryImageTag: primaryImageTag.nonEmpty)
+    /// - Parameter fallbackName: For a server that leaves the name out.
+    func domain(fallbackName: String) -> JellyfinUser {
+        JellyfinUser(id: id, name: name.nonEmpty ?? fallbackName, primaryImageTag: primaryImageTag.nonEmpty)
     }
 }
 
 /// Response of `AuthenticateByName` and `AuthenticateWithQuickConnect`.
 struct AuthenticationResultDTO: Decodable {
+    private struct SessionInfo: Decodable {
+        let id: String?
+
+        private enum CodingKeys: String, CodingKey {
+            case id = "Id"
+        }
+    }
+
     let user: UserDTO
     let accessToken: String
     let serverId: String?
+    let sessionId: String?
 
     private enum CodingKeys: String, CodingKey {
         case user = "User"
         case accessToken = "AccessToken"
         case serverId = "ServerId"
+        case sessionInfo = "SessionInfo"
     }
 
-    func session(serverURL: URL, serverInfo: PublicServerInfo?) throws -> AuthenticatedSession {
+    init(from decoder: any Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        user = try container.decode(UserDTO.self, forKey: .user)
+        accessToken = try container.decode(String.self, forKey: .accessToken)
+        serverId = try container.decodeIfPresent(String.self, forKey: .serverId)
+        // Useful but not needed to sign in.
+        sessionId = (try? container.decodeIfPresent(SessionInfo.self, forKey: .sessionInfo))?.id.nonEmpty
+    }
+
+    /// - Parameter username: What the user signed in with, if known. Used when the server leaves the name out.
+    func session(serverURL: URL, serverInfo: PublicServerInfo?, username: String? = nil) throws -> AuthenticatedSession {
         guard !accessToken.isEmpty, !user.id.isEmpty else {
             throw JellyfinAPIError.decodingError(kind: "empty credentials")
         }
-        let user = user.domain
+        let user = user.domain(fallbackName: username.nonEmpty ?? user.id)
         let account = JellyfinAccount(
             serverURL: serverURL,
             serverId: serverId.nonEmpty ?? serverInfo?.id,
@@ -146,6 +175,8 @@ struct AuthenticationResultDTO: Decodable {
             username: user.name,
             primaryImageTag: user.primaryImageTag,
         )
-        return AuthenticatedSession(account: account, accessToken: accessToken, serverInfo: serverInfo)
+        return AuthenticatedSession(
+            account: account, accessToken: accessToken, serverInfo: serverInfo, sessionId: sessionId,
+        )
     }
 }

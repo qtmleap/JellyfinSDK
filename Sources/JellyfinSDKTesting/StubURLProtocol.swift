@@ -35,6 +35,8 @@ public final class StubURLProtocol: URLProtocol {
             let response = try stub.httpResponse(for: request)
             if (300 ..< 400).contains(stub.statusCode), let location = stub.headers["Location"] {
                 var redirected = request
+                // As the real protocol does, also within one host.
+                redirected.setValue(nil, forHTTPHeaderField: "Authorization")
                 redirected.url = URL(string: location, relativeTo: request.url)?.absoluteURL
                 client?.urlProtocol(self, wasRedirectedTo: redirected, redirectResponse: response)
             }
