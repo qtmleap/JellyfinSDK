@@ -1,4 +1,4 @@
-// swift-tools-version: 6.4
+// swift-tools-version: 6.2
 import PackageDescription
 
 let package = Package(
@@ -12,7 +12,7 @@ let package = Package(
     ],
     dependencies: [
         .package(url: "https://github.com/Alamofire/Alamofire.git", from: "5.10.0"),
-        .package(url: "https://github.com/qtmleap/QuantumLeap.git", from: "1.0.1"),
+        .package(url: "https://github.com/qtmleap/QuantumLeap.git", from: "1.0.2"),
     ],
     targets: [
         .target(
