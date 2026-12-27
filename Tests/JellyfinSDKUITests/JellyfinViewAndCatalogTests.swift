@@ -129,19 +129,24 @@ struct JellyfinViewSmokeTests {
         CGRect(x: 0, y: 0, width: 40, height: 300),
         CGRect(x: -20, y: 75, width: 64, height: 64),
     ])
-    func theMarkScalesIntoItsRectAndKeepsItsHole(rect: CGRect) {
+    func theMarkScalesIntoItsRectAndKeepsItsThreeParts(rect: CGRect) {
         let path = JellyfinMark().path(in: rect)
-        let scale = min(rect.width, rect.height) / 32
+        let scale = min(rect.width, rect.height) / 512
         func point(_ horizontal: CGFloat, _ vertical: CGFloat) -> CGPoint {
             CGPoint(x: rect.minX + horizontal * scale, y: rect.minY + vertical * scale)
         }
 
         #expect(!path.isEmpty)
         #expect(rect.insetBy(dx: -0.01, dy: -0.01).contains(path.boundingRect))
-        #expect(path.boundingRect.width > 20 * scale)
-        #expect(path.contains(point(16, 7), eoFill: true))
-        #expect(!path.contains(point(16, 16), eoFill: true))
-        #expect(!path.contains(point(2, 2), eoFill: true))
+        #expect(path.boundingRect.width > 440 * scale)
+        for eoFill in [true, false] {
+            #expect(path.contains(point(256, 70), eoFill: eoFill), "outer triangle")
+            #expect(!path.contains(point(256, 160), eoFill: eoFill), "cutout above the inner triangle")
+            #expect(path.contains(point(256, 290), eoFill: eoFill), "inner triangle")
+            #expect(!path.contains(point(256, 388), eoFill: eoFill), "cutout below the inner triangle")
+            #expect(path.contains(point(256, 450), eoFill: eoFill), "base of the outer triangle")
+            #expect(!path.contains(point(32, 32), eoFill: eoFill), "outside")
+        }
     }
 }
 
