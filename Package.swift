@@ -12,7 +12,7 @@ let package = Package(
     ],
     dependencies: [
         .package(url: "https://github.com/Alamofire/Alamofire.git", from: "5.10.0"),
-        .package(url: "https://github.com/qtmleap/QuantumLeap.git", from: "1.0.2"),
+        .package(url: "https://github.com/qtmleap/QuantumLeap.git", from: "1.3.0"),
     ],
     targets: [
         .target(
