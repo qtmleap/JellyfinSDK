@@ -84,7 +84,7 @@ public struct JellyfinLoginView<AppIcon: View>: View {
                 .accessibilityAddTraits(.isHeader)
             Text(model.configuration.subtitle ?? JellyfinStrings.string("login.subtitle.default"))
                 .font(.subheadline)
-                .foregroundStyle(.secondary)
+                .jellyfinSecondaryText()
         }
         .multilineTextAlignment(.center)
     }

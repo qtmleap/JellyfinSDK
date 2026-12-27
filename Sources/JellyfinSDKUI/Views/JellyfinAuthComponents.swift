@@ -82,7 +82,7 @@ struct JellyfinIconButton: View {
     var body: some View {
         Button(action: action) {
             Image(systemName: systemImage)
-                .foregroundStyle(.secondary)
+                .jellyfinSecondaryText()
                 .frame(width: 44, height: 44)
                 .contentShape(.rect)
         }
@@ -112,6 +112,7 @@ struct JellyfinFooter: View {
     let text: String
     var systemImage: String?
     var tone = Tone.neutral
+    @Environment(\.jellyfinLoginTheme) private var theme
 
     var body: some View {
         HStack(alignment: .firstTextBaseline, spacing: 6) {
@@ -132,7 +133,7 @@ struct JellyfinFooter: View {
     /// Orange text would be too faint to read on a light background.
     private var textStyle: AnyShapeStyle {
         switch tone {
-            case .neutral: AnyShapeStyle(.secondary)
+            case .neutral: theme.resolvedSecondaryText
             case .warning: AnyShapeStyle(.primary)
             case .error: AnyShapeStyle(.red)
         }

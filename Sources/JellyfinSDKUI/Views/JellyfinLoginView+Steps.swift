@@ -128,7 +128,7 @@ extension JellyfinLoginView {
                     .lineLimit(serverLineLimit)
                 Text(model.discoveredServer?.serverURL.absoluteString ?? "")
                     .font(.footnote)
-                    .foregroundStyle(.secondary)
+                    .jellyfinSecondaryText()
                     .lineLimit(serverLineLimit)
                     .truncationMode(.middle)
                     .accessibilityIdentifier("jellyfin.login.verified-url")
