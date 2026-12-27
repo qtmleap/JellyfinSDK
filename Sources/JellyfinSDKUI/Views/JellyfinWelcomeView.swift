@@ -275,7 +275,7 @@ public struct JellyfinWelcomeView<AppIcon: View>: View {
                 .accessibilityAddTraits(.isHeader)
             Text(slide.subtitle)
                 .font(.body)
-                .foregroundStyle(.secondary)
+                .jellyfinSecondaryText()
         }
         .multilineTextAlignment(.center)
         .fixedSize(horizontal: false, vertical: true)

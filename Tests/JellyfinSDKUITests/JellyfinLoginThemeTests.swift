@@ -100,6 +100,85 @@ struct JellyfinLoginThemeTests {
         #expect(bitmap.count { $0.red > $0.green + 120 && $0.red > $0.blue + 100 } > 40)
     }
 
+    // MARK: - Secondary text
+
+    private static let red = Color(.sRGB, red: 1, green: 0, blue: 0)
+    private static let green = Color(.sRGB, red: 0, green: 0.6, blue: 0)
+    private static let inks = JellyfinLoginTheme(
+        screenBackground: .white, sheetBackground: .white, surface: .white, primaryText: red, secondaryText: green,
+    )
+
+    /// How much is drawn in either ink. Judged by hue, as thin glyphs hardly have a pixel of the full color.
+    private func inkCounts(_ view: some View) throws -> (secondary: Int, primary: Int) {
+        let bitmap = try #require(snapshot(view))
+        return (
+            bitmap.count { $0.green > $0.red + 40 && $0.green > $0.blue + 40 },
+            bitmap.count { $0.red > $0.green + 40 && $0.red > $0.blue + 40 },
+        )
+    }
+
+    /// A `Text` drew `.secondary` as the primary color at half strength, which is too faint to read on many backgrounds.
+    @Test func theSignInSubtitleIsNotADimmedPrimaryText() throws {
+        func login(subtitle: String) -> some View {
+            let configuration = JellyfinLoginConfiguration(
+                appName: "Test", subtitle: subtitle, accentColor: .gray, theme: Self.inks,
+            ) { _ in }
+            return JellyfinLoginView(configuration: configuration, provider: StubAuthProvider()) { Color.gray }
+        }
+        let without = try inkCounts(login(subtitle: " "))
+        let with = try inkCounts(login(subtitle: String(repeating: "MMMM ", count: 6)))
+        #expect(with.secondary > without.secondary + 100, "\(without) → \(with)")
+        #expect(with.primary <= without.primary + 20, "\(without) → \(with)")
+    }
+
+    @Test func theWelcomeCaptionTakesTheSecondaryColor() throws {
+        let slide = JellyfinWelcomeSlide(id: "1", visual: .appIcon, title: " ", subtitle: "MMMM MMMM MMMM")
+        let view = JellyfinWelcomeView(
+            slides: [slide], accentColor: .gray, theme: Self.inks, onConnect: {}, appIcon: { Color.gray },
+        )
+        let ink = try inkCounts(view)
+        #expect(ink.secondary > 100 && ink.primary <= 20, "\(ink)")
+    }
+
+    @Test func theQuickConnectSheetTakesTheSecondaryColor() throws {
+        let configuration = JellyfinLoginConfiguration(appName: "Test", accentColor: .gray, theme: Self.inks) { _ in }
+        let model = JellyfinLoginModel(configuration: configuration, provider: StubAuthProvider())
+        let closeButton = try inkCounts(JellyfinQuickConnectSheet(model: model))
+        #expect(closeButton.secondary > 5, "\(closeButton)")
+        model.discoveredServer = Fixtures.server()
+        let server = try inkCounts(JellyfinQuickConnectSheet(model: model))
+        #expect(server.secondary > closeButton.secondary + 40, "\(closeButton) → \(server)")
+        #expect(server.primary <= closeButton.primary + 20, "\(closeButton) → \(server)")
+        model.quickConnect = JellyfinQuickConnectState(phase: .requesting)
+        let progress = try inkCounts(JellyfinQuickConnectSheet(model: model))
+        #expect(progress.secondary > server.secondary + 20, "\(server) → \(progress)")
+        model.quickConnect = JellyfinQuickConnectState(phase: .waiting, code: "123456")
+        let hint = try inkCounts(JellyfinQuickConnectSheet(model: model))
+        #expect(hint.secondary > progress.secondary + 40, "\(progress) → \(hint)")
+    }
+
+    @Test func footersAndIconButtonsTakeTheSecondaryColor() throws {
+        let parts: [AnyView] = [
+            AnyView(JellyfinFooter(text: "MMMM MMMM MMMM")),
+            AnyView(JellyfinIconButton(systemImage: "square.fill", accessibilityLabel: "", action: {})),
+        ]
+        for (index, part) in parts.enumerated() {
+            let ink = try inkCounts(part.frame(maxWidth: .infinity, maxHeight: .infinity)
+                .background(.white).jellyfinThemed(Self.inks))
+            #expect(ink.secondary > 40 && ink.primary <= 20, "part \(index): \(ink)")
+        }
+    }
+
+    /// Without a color of its own, secondary text stays what the system makes of it.
+    @Test func withoutASecondaryColorTheSystemDecides() throws {
+        func sample(_ view: some View) throws -> Int {
+            let view = view.frame(maxWidth: .infinity, maxHeight: .infinity).background(.white)
+            return try #require(snapshot(view.jellyfinThemed(.system))).count { $0.red < 200 }
+        }
+        let text = Text(verbatim: "MMMM MMMM MMMM")
+        #expect(try sample(text.jellyfinSecondaryText()) == sample(text.foregroundStyle(.secondary)))
+    }
+
     #if os(macOS)
     private func luminance(_ pixel: Bitmap.Pixel) -> Double {
         func linear(_ value: Int) -> Double {

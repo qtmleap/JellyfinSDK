@@ -42,6 +42,8 @@ public struct JellyfinLoginTheme: Sendable, Equatable {
     var resolvedSurface: Color { surface ?? AuthPlatform.surface }
     var resolvedFieldBorder: Color { fieldBorder ?? AuthPlatform.fieldBorder }
 
+    var resolvedSecondaryText: AnyShapeStyle { secondaryText.map { AnyShapeStyle($0) } ?? AnyShapeStyle(.secondary) }
+
     var resolvedDisabledFill: Color { primaryText?.opacity(0.1) ?? AuthPlatform.disabledFill }
     var resolvedDisabledLabel: Color { primaryText?.opacity(0.4) ?? AuthPlatform.disabledLabel }
 
@@ -61,9 +63,15 @@ extension View {
         modifier(JellyfinThemedText(theme: theme))
             .environment(\.jellyfinLoginTheme, theme)
     }
+
+    /// Use this instead of `.foregroundStyle(.secondary)`, which on a `Text` draws the theme's primary color at half
+    /// strength and ignores `secondaryText`.
+    func jellyfinSecondaryText() -> some View {
+        modifier(JellyfinSecondaryText())
+    }
 }
 
-/// `.primary` and `.secondary` further down follow the levels set here.
+/// `.primary` further down follows the level set here. For `.secondary`, see `jellyfinSecondaryText()`.
 private struct JellyfinThemedText: ViewModifier {
     let theme: JellyfinLoginTheme
 
@@ -73,5 +81,13 @@ private struct JellyfinThemedText: ViewModifier {
         } else {
             content.foregroundStyle(theme.primaryText ?? .primary, theme.secondaryText ?? .secondary)
         }
+    }
+}
+
+private struct JellyfinSecondaryText: ViewModifier {
+    @Environment(\.jellyfinLoginTheme) private var theme
+
+    func body(content: Content) -> some View {
+        content.foregroundStyle(theme.resolvedSecondaryText)
     }
 }

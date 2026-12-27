@@ -66,7 +66,7 @@ public struct JellyfinQuickConnectSheet: View {
                 if let server = model.discoveredServer {
                     Text(verbatim: "\(server.info.serverName) · \(server.serverURL.absoluteString)")
                         .font(.footnote)
-                        .foregroundStyle(.secondary)
+                        .jellyfinSecondaryText()
                         .lineLimit(dynamicTypeSize.isAccessibilitySize ? nil : 1)
                         .truncationMode(.middle)
                         .accessibilityIdentifier("jellyfin.quickconnect.server")
@@ -86,7 +86,7 @@ public struct JellyfinQuickConnectSheet: View {
                 .font(.footnote.weight(.bold))
                 // Larger, it would outgrow its circle.
                 .dynamicTypeSize(...DynamicTypeSize.xxxLarge)
-                .foregroundStyle(.secondary)
+                .jellyfinSecondaryText()
                 .frame(width: 30, height: 30)
                 .background(AuthPlatform.subtleFill, in: .circle)
                 .frame(width: 44, height: 44)
@@ -109,7 +109,7 @@ public struct JellyfinQuickConnectSheet: View {
                         codeView(code)
                         Text(JellyfinStrings.string("quickConnect.hint"))
                             .font(.footnote)
-                            .foregroundStyle(.secondary)
+                            .jellyfinSecondaryText()
                     }
                     progress(JellyfinStrings.string("quickConnect.waiting"))
                 }
@@ -170,7 +170,7 @@ public struct JellyfinQuickConnectSheet: View {
                 .controlSize(.small)
             Text(text)
                 .font(.subheadline)
-                .foregroundStyle(.secondary)
+                .jellyfinSecondaryText()
         }
         .accessibilityElement(children: .combine)
         .accessibilityIdentifier("jellyfin.quickconnect.status")
