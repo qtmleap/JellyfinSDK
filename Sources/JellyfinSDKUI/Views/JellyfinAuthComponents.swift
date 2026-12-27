@@ -12,6 +12,7 @@ enum JellyfinAuthMetrics {
 /// "Your app ⇄ Jellyfin". Decorative, so hidden from VoiceOver.
 public struct JellyfinBrandLockup<AppIcon: View>: View {
     private let appIcon: AppIcon
+    @Environment(\.jellyfinLoginTheme) private var theme
 
     public init(@ViewBuilder appIcon: () -> AppIcon) {
         self.appIcon = appIcon()
@@ -31,7 +32,7 @@ public struct JellyfinBrandLockup<AppIcon: View>: View {
                 .frame(width: 30, height: 30)
                 .frame(width: JellyfinAuthMetrics.tileSize, height: JellyfinAuthMetrics.tileSize)
                 .background(
-                    AuthPlatform.surface,
+                    theme.resolvedSurface,
                     in: .rect(cornerRadius: JellyfinAuthMetrics.tileRadius, style: .continuous),
                 )
         }
@@ -55,6 +56,7 @@ struct JellyfinPrimaryButtonStyle: ButtonStyle {
         let label: Color
         @Environment(\.isEnabled) private var isEnabled
         @Environment(\.isFocused) private var isFocused
+        @Environment(\.jellyfinLoginTheme) private var theme
 
         var body: some View {
             configuration.label
@@ -62,8 +64,8 @@ struct JellyfinPrimaryButtonStyle: ButtonStyle {
                 .padding(.vertical, 14)
                 .padding(.horizontal, 16)
                 .frame(maxWidth: .infinity, minHeight: JellyfinAuthMetrics.rowHeight)
-                .foregroundStyle(isEnabled ? label : AuthPlatform.disabledLabel)
-                .background(isEnabled ? fill : AuthPlatform.disabledFill, in: .capsule)
+                .foregroundStyle(isEnabled ? label : theme.resolvedDisabledLabel)
+                .background(isEnabled ? fill : theme.resolvedDisabledFill, in: .capsule)
                 .contentShape(.capsule)
                 .opacity(configuration.isPressed ? 0.7 : 1)
                 .scaleEffect(isFocused ? 1.05 : 1)
@@ -99,25 +101,41 @@ struct JellyfinHairline: View {
     }
 }
 
-/// A short line under a card: validation, destination or error.
+/// A short line under a card: validation, destination, warning or error.
 struct JellyfinFooter: View {
+    enum Tone {
+        case neutral
+        case warning
+        case error
+    }
+
     let text: String
     var systemImage: String?
-    var isError = false
+    var tone = Tone.neutral
 
     var body: some View {
         HStack(alignment: .firstTextBaseline, spacing: 6) {
             if let systemImage {
                 Image(systemName: systemImage)
+                    .foregroundStyle(tone == .warning ? AnyShapeStyle(.orange) : textStyle)
                     .accessibilityHidden(true)
             }
             Text(text)
                 .fixedSize(horizontal: false, vertical: true)
         }
         .font(.footnote)
-        .foregroundStyle(isError ? AnyShapeStyle(.red) : AnyShapeStyle(.secondary))
+        .foregroundStyle(textStyle)
         .frame(maxWidth: .infinity, alignment: .leading)
         .padding(.horizontal, 16)
+    }
+
+    /// Orange text would be too faint to read on a light background.
+    private var textStyle: AnyShapeStyle {
+        switch tone {
+            case .neutral: AnyShapeStyle(.secondary)
+            case .warning: AnyShapeStyle(.primary)
+            case .error: AnyShapeStyle(.red)
+        }
     }
 }
 
@@ -138,11 +156,40 @@ struct JellyfinToast: View {
 }
 
 extension View {
+    /// The accent color, also where the theme colors the text around the link.
+    func jellyfinLink(isDisabled: Bool) -> some View {
+        modifier(JellyfinLink(isDisabled: isDisabled))
+    }
+
     /// One level of grouped surface; never nest these.
-    func jellyfinCard() -> some View {
-        background(
-            AuthPlatform.surface,
-            in: .rect(cornerRadius: JellyfinAuthMetrics.cardRadius, style: .continuous),
-        )
+    /// - Parameter isField: The card is where the user types, so its edge has to be visible.
+    func jellyfinCard(isField: Bool = false) -> some View {
+        modifier(JellyfinCard(isField: isField))
+    }
+}
+
+private struct JellyfinLink: ViewModifier {
+    let isDisabled: Bool
+    @Environment(\.jellyfinLoginTheme) private var theme
+
+    func body(content: Content) -> some View {
+        content.foregroundStyle(isDisabled ? AnyShapeStyle(theme.resolvedDisabledLabel) : AnyShapeStyle(.tint))
+    }
+}
+
+private struct JellyfinCard: ViewModifier {
+    let isField: Bool
+    @Environment(\.jellyfinLoginTheme) private var theme
+
+    func body(content: Content) -> some View {
+        let shape = RoundedRectangle(cornerRadius: JellyfinAuthMetrics.cardRadius, style: .continuous)
+        content
+            .background(theme.resolvedSurface, in: shape)
+            .overlay {
+                shape
+                    .strokeBorder(isField ? theme.resolvedFieldBorder : AuthPlatform.cardBorder)
+                    .allowsHitTesting(false)
+                    .accessibilityHidden(true)
+            }
     }
 }

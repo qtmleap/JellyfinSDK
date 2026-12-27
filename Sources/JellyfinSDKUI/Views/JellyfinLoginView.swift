@@ -5,16 +5,11 @@ import SwiftUI
 ///
 /// The configuration is read once, when the view first appears.
 public struct JellyfinLoginView<AppIcon: View>: View {
-    enum Field {
-        case server
-        case username
-        case password
-    }
-
     @State var model: JellyfinLoginModel
     @State var isPasswordVisible = false
-    @FocusState var focusedField: Field?
+    @FocusState var focusedField: JellyfinLoginField?
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     let appIcon: AppIcon
 
     public init(
@@ -47,7 +42,9 @@ public struct JellyfinLoginView<AppIcon: View>: View {
                 }
                 .scrollDismissesKeyboard(.interactively)
             }
-            .background(AuthPlatform.groupedBackground.ignoresSafeArea())
+            .background(theme.resolvedScreenBackground.ignoresSafeArea())
+            .authClearsNavigationBackground(theme.screenBackground != nil)
+            .jellyfinThemed(theme)
             .authInlineNavigationTitle()
             .toolbar { dismissToolbar }
             .animation(reduceMotion ? nil : .easeInOut(duration: 0.25), value: model.step)
@@ -61,10 +58,22 @@ public struct JellyfinLoginView<AppIcon: View>: View {
             isPasswordVisible = false
             focusedField = step == .server ? .server : .username
         }
+        .onChange(of: model.lastFailure) { _, failure in
+            guard let failure else { return }
+            // The fields are still disabled during this update and would refuse the focus.
+            Task {
+                focusedField = failure.field
+                AuthPlatform.announce(failure.message, isUrgent: true)
+            }
+        }
         .onDisappear {
             model.cancel()
         }
     }
+
+    private var theme: JellyfinLoginTheme { model.configuration.theme }
+    /// Large text needs the room more than the layout needs to stay put.
+    var serverLineLimit: Int? { dynamicTypeSize.isAccessibilitySize ? nil : 1 }
 
     private var header: some View {
         VStack(spacing: 8) {
@@ -87,20 +96,28 @@ public struct JellyfinLoginView<AppIcon: View>: View {
                     model.cancel()
                     dismiss.action()
                 }
+                .authCancelShortcut(isEnabled: dismiss.isCancel)
                 .disabled(model.isFinalizing)
                 .accessibilityIdentifier("jellyfin.login.dismiss")
             }
         }
     }
 
-    private var dismiss: (title: String, action: @MainActor @Sendable () -> Void)? {
+    private struct Dismissal {
+        let title: String
+        /// Escape cancels, but putting the sign-in off is a decision and takes a deliberate tap.
+        let isCancel: Bool
+        let action: @MainActor @Sendable () -> Void
+    }
+
+    private var dismiss: Dismissal? {
         switch model.configuration.dismissButton {
             case .none:
                 nil
             case let .later(action):
-                (JellyfinStrings.string("common.later"), action)
+                Dismissal(title: JellyfinStrings.string("common.later"), isCancel: false, action: action)
             case let .cancel(action):
-                (JellyfinStrings.string("common.cancel"), action)
+                Dismissal(title: JellyfinStrings.string("common.cancel"), isCancel: true, action: action)
         }
     }
 }

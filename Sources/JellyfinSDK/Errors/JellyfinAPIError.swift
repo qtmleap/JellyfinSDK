@@ -19,7 +19,15 @@ public enum JellyfinAPIError: Error, Sendable, Equatable, LocalizedError {
     case quickConnectExpired
     case networkUnavailable
     case timeout
+    /// TLS could not be negotiated, for example because the port only speaks plain HTTP. No certificate was refused.
     case sslError
+    /// The server showed a certificate that is not trusted, or a certificate for this device was missing or refused.
+    /// Somebody may be intercepting the connection, so this never leads to an attempt over plain HTTP.
+    case untrustedCertificate
+    /// Plain HTTP was not allowed, by App Transport Security or by a `JellyfinInsecureConnectionPolicy`.
+    case insecureConnectionBlocked
+    /// The user has not allowed this app to use the local network.
+    case localNetworkDenied
     /// `code` is `JellyfinLogRedactor.errorKind(_:)` of the underlying error, such as `NSURLErrorDomain#-1004`.
     case transportError(code: String)
     /// `kind` names the sort of failure, never what the server sent.
@@ -38,7 +46,8 @@ public enum JellyfinAPIError: Error, Sendable, Equatable, LocalizedError {
         }
     }
 
-    /// The server could not be reached at all, as opposed to answering with a failure.
+    /// The server could not be reached at all, as opposed to answering with a failure. Another address may work then,
+    /// possibly an unencrypted one, so a refused certificate must never count.
     var isConnectionFailure: Bool {
         switch self {
             case .networkUnavailable, .timeout, .sslError, .transportError: true
@@ -67,6 +76,9 @@ public enum JellyfinAPIError: Error, Sendable, Equatable, LocalizedError {
             case .networkUnavailable: "There is no network connection."
             case .timeout: "The server did not answer in time."
             case .sslError: "A secure connection to the server could not be made."
+            case .untrustedCertificate: "The server's certificate is not trusted."
+            case .insecureConnectionBlocked: "An unencrypted connection to the server is not allowed."
+            case .localNetworkDenied: "The app is not allowed to use the local network."
             case let .transportError(code): "The server could not be reached (\(code))."
             case let .decodingError(kind): "The server's answer could not be read (\(kind))."
             default: "The request was cancelled."
@@ -105,23 +117,39 @@ extension JellyfinAPIError {
             self = .cancelled
             return
         }
+        if error.asAFError?.isServerTrustEvaluationError == true {
+            self = .untrustedCertificate
+            return
+        }
         if let underlying = error.asAFError?.underlyingError {
             self.init(transport: underlying)
+            return
+        }
+        // Reported as "offline" or "cannot connect", which would send the user looking in the wrong place.
+        if JellyfinConnectionFailure.isLocalNetworkDenial(error) {
+            self = .localNetworkDenied
             return
         }
         guard let urlError = error as? URLError else {
             self = .transportError(code: JellyfinLogRedactor.errorKind(error))
             return
         }
+        self.init(urlError)
+    }
+
+    private init(_ urlError: URLError) {
         switch urlError.code {
             case .cancelled: self = .cancelled
             case .timedOut: self = .timeout
             case .notConnectedToInternet, .dataNotAllowed, .internationalRoamingOff, .callIsActive:
                 self = .networkUnavailable
-            case .secureConnectionFailed, .serverCertificateHasBadDate, .serverCertificateUntrusted,
-                 .serverCertificateHasUnknownRoot, .serverCertificateNotYetValid, .clientCertificateRejected,
-                 .clientCertificateRequired:
-                self = .sslError
+            case .serverCertificateHasBadDate, .serverCertificateUntrusted, .serverCertificateHasUnknownRoot,
+                 .serverCertificateNotYetValid, .clientCertificateRejected, .clientCertificateRequired:
+                self = .untrustedCertificate
+            case .secureConnectionFailed:
+                self = JellyfinConnectionFailure.involvesCertificate(urlError) ? .untrustedCertificate : .sslError
+            case .appTransportSecurityRequiresSecureConnection:
+                self = .insecureConnectionBlocked
             default: self = .transportError(code: JellyfinLogRedactor.errorKind(urlError))
         }
     }

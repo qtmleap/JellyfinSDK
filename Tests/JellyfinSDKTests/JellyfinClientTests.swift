@@ -149,7 +149,8 @@ struct JellyfinClientTests {
 
     @Test(arguments: [
         (URLError.Code.notConnectedToInternet, JellyfinAPIError.networkUnavailable), (.timedOut, .timeout),
-        (.serverCertificateUntrusted, .sslError), (.secureConnectionFailed, .sslError),
+        (.serverCertificateUntrusted, .untrustedCertificate), (.secureConnectionFailed, .sslError),
+        (.appTransportSecurityRequiresSecureConnection, .insecureConnectionBlocked),
         (.cannotConnectToHost, .transportError(code: "NSURLErrorDomain#-1004")),
     ])
     func connectionFailures(code: URLError.Code, expected: JellyfinAPIError) async {
@@ -166,6 +167,7 @@ struct JellyfinClientTests {
         }
         for error: JellyfinAPIError in [
             .unauthorized, .notFound, .sslError, .cancelled, .httpError(statusCode: 400), .endpointObsolete,
+            .untrustedCertificate, .insecureConnectionBlocked, .localNetworkDenied,
         ] {
             #expect(!error.isTransient)
         }

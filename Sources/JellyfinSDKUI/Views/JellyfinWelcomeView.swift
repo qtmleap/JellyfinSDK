@@ -74,6 +74,7 @@ public struct JellyfinWelcomeView<AppIcon: View>: View {
     let slides: [JellyfinWelcomeSlide]
     let accentColor: Color
     let onAccentColor: Color
+    let theme: JellyfinLoginTheme
     let primaryButtonTitle: String?
     let secondaryAction: JellyfinWelcomeSecondaryAction?
     let onConnect: @MainActor () -> Void
@@ -91,6 +92,7 @@ public struct JellyfinWelcomeView<AppIcon: View>: View {
         slides: [JellyfinWelcomeSlide],
         accentColor: Color = .accentColor,
         onAccentColor: Color = .white,
+        theme: JellyfinLoginTheme = .system,
         primaryButtonTitle: String? = nil,
         secondaryAction: JellyfinWelcomeSecondaryAction? = nil,
         onConnect: @escaping @MainActor () -> Void,
@@ -99,6 +101,7 @@ public struct JellyfinWelcomeView<AppIcon: View>: View {
         self.slides = slides
         self.accentColor = accentColor
         self.onAccentColor = onAccentColor
+        self.theme = theme
         self.primaryButtonTitle = primaryButtonTitle
         self.secondaryAction = secondaryAction
         self.onConnect = onConnect
@@ -140,7 +143,8 @@ public struct JellyfinWelcomeView<AppIcon: View>: View {
         .onChange(of: slides.map(\.id)) { _, ids in
             selection = Self.reconciledSelection(selection, ids: ids)
         }
-        .background(AuthPlatform.groupedBackground.ignoresSafeArea())
+        .background(theme.resolvedScreenBackground.ignoresSafeArea())
+        .jellyfinThemed(theme)
         .tint(accentColor)
         .defaultFocus($isPrimaryFocused, true)
         // Contain the children, or the screen's identifier would replace the buttons' own.
@@ -313,6 +317,7 @@ public struct JellyfinWelcomeView<AppIcon: View>: View {
                 Text(secondary.currentTitle)
             }
             .font(.subheadline.weight(.semibold))
+            .jellyfinLink(isDisabled: secondary.isBusy)
             .padding(.horizontal, 12)
             .frame(minWidth: 44, minHeight: 44)
             .contentShape(.rect)

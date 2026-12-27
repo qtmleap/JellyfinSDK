@@ -216,12 +216,21 @@ public enum JellyfinLogRedactor {
         switch error {
             case .quickConnectDisabled: "quickConnectDisabled"
             case .quickConnectExpired: "quickConnectExpired"
-            case .networkUnavailable: "networkUnavailable"
-            case .timeout: "timeout"
-            case .sslError: "sslError"
             case .transportError: "transportError"
             case .decodingError: "decodingError"
             case .cancelled: "cancelled"
+            default: connectionKind(error)
+        }
+    }
+
+    private static func connectionKind(_ error: JellyfinAPIError) -> String {
+        switch error {
+            case .networkUnavailable: "networkUnavailable"
+            case .timeout: "timeout"
+            case .sslError: "sslError"
+            case .untrustedCertificate: "untrustedCertificate"
+            case .insecureConnectionBlocked: "insecureConnectionBlocked"
+            case .localNetworkDenied: "localNetworkDenied"
             default: "other"
         }
     }

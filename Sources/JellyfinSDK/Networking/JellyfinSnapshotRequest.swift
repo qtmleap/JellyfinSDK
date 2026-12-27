@@ -9,10 +9,15 @@ struct JellyfinSnapshotRequest {
     let transport: any JellyfinTransport
 
     func send<R: JellyfinRequestType>(_ request: R) async throws -> R.ResponseType {
-        let authorizer = JellyfinAuthInterceptor(
-            metadata: metadata,
-            accessToken: request.requiresAuth ? accessToken : nil,
-        )
-        return try await transport.send(request, to: serverURL, authorizer: authorizer)
+        try await transport.send(request, to: serverURL, authorizer: authorizer(for: request))
+    }
+
+    /// Any answer of the server, whatever its status.
+    func answer(to request: some JellyfinRequestType) async throws -> (Data, HTTPURLResponse) {
+        try await transport.answer(to: request, from: serverURL, authorizer: authorizer(for: request))
+    }
+
+    private func authorizer(for request: some JellyfinRequestType) -> JellyfinAuthInterceptor {
+        JellyfinAuthInterceptor(metadata: metadata, accessToken: request.requiresAuth ? accessToken : nil)
     }
 }

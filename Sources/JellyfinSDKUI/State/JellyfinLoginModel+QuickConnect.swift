@@ -81,12 +81,28 @@ extension JellyfinLoginModel {
         quickConnectTask?.cancel()
         clearToast()
         quickConnect = JellyfinQuickConnectState(phase: .requesting)
-        let task = Task { await runQuickConnect(server: server, generation: generation) }
+        let task = Task {
+            await withTaskCancellationHandler {
+                await runQuickConnect(server: server, generation: generation)
+            } onCancel: {
+                // The request that is running may take its time to notice.
+                Task { @MainActor in self.abandonQuickConnect(generation) }
+            }
+            // The hop above may still be on its way, but whoever awaits this task finds everything settled.
+            if Task.isCancelled { abandonQuickConnect(generation) }
+        }
         quickConnectTask = task
         return task
     }
 
-    /// A newer request or a dismissal makes every result of this one stale.
+    /// Closes the sheet of an attempt whose task was cancelled from outside. Not while the host finishes signing in, and
+    /// not when there is an outcome to show.
+    private func abandonQuickConnect(_ generation: Int) {
+        guard generation == quickConnectGeneration, !isFinalizing, isQuickConnectActive else { return }
+        discardQuickConnect()
+    }
+
+    /// A newer request, a dismissal or a cancelled task makes every result of this one stale.
     private func isCurrent(_ generation: Int) -> Bool {
         generation == quickConnectGeneration && !Task.isCancelled
     }
@@ -106,7 +122,9 @@ extension JellyfinLoginModel {
             quickConnect = nil
             clearToast()
         } catch {
-            guard isCurrent(generation) else { return }
+            // A host that fails still has something to tell after a cancellation; a request does not.
+            guard isCurrent(generation) || (generation == quickConnectGeneration && quickConnect?.phase == .finalizing)
+            else { return }
             handleQuickConnect(error)
         }
     }

@@ -26,6 +26,22 @@ public struct JellyfinQuickConnectState: Equatable, Sendable {
         }
     }
 
+    /// What VoiceOver says on reaching this state.
+    var announcement: String {
+        switch phase {
+            case .requesting:
+                JellyfinStrings.string("quickConnect.requesting")
+            case .waiting:
+                JellyfinStrings.string("quickConnect.announcement \(Self.spoken(code ?? ""))")
+            case .finalizing:
+                JellyfinStrings.string("login.signingIn")
+            case .expired:
+                JellyfinStrings.string("quickConnect.expired")
+            case let .failed(message):
+                message
+        }
+    }
+
     /// Six digit codes are shown as `123 456` so they are easier to retype elsewhere.
     public static func grouped(_ code: String) -> String {
         guard code.count == 6 else { return code }

@@ -48,6 +48,8 @@ public final class JellyfinLoginModel {
     /// `true` while `onAuthenticated` runs. Nothing cancels it, so the host can finish persisting.
     public internal(set) var isFinalizing = false
     public internal(set) var errorMessage: String?
+    /// Outlives `errorMessage`: tells the view that a submission failed, not what to show.
+    private(set) var lastFailure: JellyfinLoginFailure?
     /// `nil` while the Quick Connect sheet is hidden.
     public internal(set) var quickConnect: JellyfinQuickConnectState?
     public internal(set) var toastMessage: String?
@@ -111,6 +113,10 @@ public final class JellyfinLoginModel {
     /// Work outside the Quick Connect sheet. Unlike Quick Connect, it cannot be abandoned by changing the server.
     var isAuthenticationPending: Bool { isConnecting || isSigningIn || isFinalizing }
     public var destinationPreview: URL? { JellyfinServerURL.previewDestination(for: trimmedServerInput) }
+    /// The address being typed asks for plain HTTP.
+    public var isDestinationUnencrypted: Bool { destinationPreview.map(Self.isUnencrypted) ?? false }
+    /// The password and the access token would be readable on their way to `discoveredServer`.
+    public var isServerUnencrypted: Bool { discoveredServer.map { Self.isUnencrypted($0.serverURL) } ?? false }
     public var hasInvalidServerInput: Bool { !trimmedServerInput.isEmpty && destinationPreview == nil }
     public var canContinue: Bool { destinationPreview != nil && !isBusy }
     /// Jellyfin accounts may have an empty password, so only the username is required.
@@ -122,6 +128,10 @@ public final class JellyfinLoginModel {
 
     private var trimmedServerInput: String { serverInput.trimmingCharacters(in: .whitespacesAndNewlines) }
     private var trimmedUsername: String { username.trimmingCharacters(in: .whitespacesAndNewlines) }
+
+    private static func isUnencrypted(_ url: URL) -> Bool {
+        url.scheme?.lowercased() != "https"
+    }
 
     // MARK: - Step 1
 
@@ -144,7 +154,7 @@ public final class JellyfinLoginModel {
             } catch {
                 guard generation == connectGeneration else { return }
                 if !JellyfinLoginErrorText.isCancellation(error) {
-                    errorMessage = JellyfinLoginErrorText.message(for: error, context: .discovery)
+                    report(JellyfinLoginErrorText.message(for: error, context: .discovery), at: .server)
                 }
             }
             isConnecting = false
@@ -194,7 +204,7 @@ public final class JellyfinLoginModel {
             } catch {
                 guard generation == signInGeneration else { return }
                 if !JellyfinLoginErrorText.isCancellation(error) {
-                    errorMessage = JellyfinLoginErrorText.message(for: error, context: context)
+                    report(JellyfinLoginErrorText.message(for: error, context: context), at: .password)
                 }
             }
             isSigningIn = false
@@ -203,10 +213,16 @@ public final class JellyfinLoginModel {
         return task
     }
 
+    private func report(_ message: String, at field: JellyfinLoginField) {
+        errorMessage = message
+        lastFailure = JellyfinLoginFailure(number: (lastFailure?.number ?? 0) + 1, message: message, field: field)
+    }
+
+    /// The host's callback runs in a task of its own: cancelling the attempt that approved the login must not reach it.
     func finalize(_ session: AuthenticatedSession) async throws {
         isFinalizing = true
         defer { isFinalizing = false }
-        try await configuration.onAuthenticated(session)
+        try await Task { try await configuration.onAuthenticated(session) }.value
     }
 
     // MARK: - Cancellation

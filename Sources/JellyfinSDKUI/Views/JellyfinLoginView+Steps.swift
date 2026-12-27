@@ -49,7 +49,7 @@ extension JellyfinLoginView {
         .padding(.leading, 16)
         .padding(.trailing, 4)
         .frame(minHeight: JellyfinAuthMetrics.rowHeight)
-        .jellyfinCard()
+        .jellyfinCard(isField: true)
     }
 
     @ViewBuilder private var serverFooter: some View {
@@ -60,8 +60,11 @@ extension JellyfinLoginView {
             if let destination = model.destinationPreview {
                 JellyfinFooter(text: JellyfinStrings.string("login.server.destination \(destination.absoluteString)"))
                     .accessibilityIdentifier("jellyfin.login.destination")
+                if model.isDestinationUnencrypted {
+                    unencryptedFooter
+                }
             } else if model.hasInvalidServerInput {
-                JellyfinFooter(text: JellyfinStrings.string("login.server.invalid"), isError: true)
+                JellyfinFooter(text: JellyfinStrings.string("login.server.invalid"), tone: .error)
                     .accessibilityIdentifier("jellyfin.login.invalid-url")
             }
         }
@@ -73,10 +76,13 @@ extension JellyfinLoginView {
 extension JellyfinLoginView {
     var signInStep: some View {
         VStack(spacing: 8) {
-            verifiedServer
-                .padding(.bottom, 8)
+            serverCard
+            if model.isServerUnencrypted {
+                unencryptedFooter
+            }
             credentials
                 .disabled(model.isBusy)
+                .padding(.top, 8)
             if let message = model.errorMessage {
                 errorFooter(message)
             } else {
@@ -98,19 +104,32 @@ extension JellyfinLoginView {
         }
     }
 
-    private var verifiedServer: some View {
-        HStack(spacing: 12) {
+    /// The green checkmark also reads as "secure", so a server without encryption gets a warning in its place.
+    @ViewBuilder private var serverBadge: some View {
+        if model.isServerUnencrypted {
+            Image(systemName: "exclamationmark.triangle.fill")
+                .foregroundStyle(.orange)
+                .accessibilityLabel(JellyfinStrings.string("login.server.unencrypted"))
+                .accessibilityIdentifier("jellyfin.login.server-unencrypted")
+        } else {
             Image(systemName: "checkmark.circle.fill")
                 .foregroundStyle(.green)
                 .accessibilityLabel(JellyfinStrings.string("login.server.verified"))
+                .accessibilityIdentifier("jellyfin.login.server-verified")
+        }
+    }
+
+    private var serverCard: some View {
+        HStack(spacing: 12) {
+            serverBadge
             VStack(alignment: .leading, spacing: 2) {
                 Text(model.discoveredServer?.info.serverName ?? "")
                     .font(.subheadline.weight(.semibold))
-                    .lineLimit(1)
+                    .lineLimit(serverLineLimit)
                 Text(model.discoveredServer?.serverURL.absoluteString ?? "")
                     .font(.footnote)
                     .foregroundStyle(.secondary)
-                    .lineLimit(1)
+                    .lineLimit(serverLineLimit)
                     .truncationMode(.middle)
                     .accessibilityIdentifier("jellyfin.login.verified-url")
             }
@@ -121,6 +140,7 @@ extension JellyfinLoginView {
                 } label: {
                     Text(JellyfinStrings.string("login.server.change"))
                         .font(.subheadline)
+                        .jellyfinLink(isDisabled: model.isBusy)
                         .frame(minWidth: 44, minHeight: 44)
                         .contentShape(.rect)
                 }
@@ -149,7 +169,7 @@ extension JellyfinLoginView {
             JellyfinHairline()
             passwordRow
         }
-        .jellyfinCard()
+        .jellyfinCard(isField: true)
     }
 
     private var passwordRow: some View {
@@ -189,6 +209,7 @@ extension JellyfinLoginView {
         } label: {
             Text(JellyfinStrings.string("login.quickConnect"))
                 .font(.subheadline.weight(.semibold))
+                .jellyfinLink(isDisabled: model.isBusy)
                 .padding(.horizontal, 12)
                 .frame(minWidth: 44, minHeight: 44)
                 .contentShape(.rect)
@@ -212,8 +233,17 @@ extension JellyfinLoginView {
 
 extension JellyfinLoginView {
     private func errorFooter(_ message: String) -> some View {
-        JellyfinFooter(text: message, systemImage: "exclamationmark.circle", isError: true)
+        JellyfinFooter(text: message, systemImage: "exclamationmark.circle", tone: .error)
             .accessibilityIdentifier("jellyfin.login.error")
+    }
+
+    private var unencryptedFooter: some View {
+        JellyfinFooter(
+            text: JellyfinStrings.string("login.server.unencrypted.notice"),
+            systemImage: "lock.open.fill",
+            tone: .warning,
+        )
+        .accessibilityIdentifier("jellyfin.login.unencrypted-notice")
     }
 
     /// Without the reason, being sent back here looks like a random sign-out.

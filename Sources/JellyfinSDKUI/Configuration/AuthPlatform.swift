@@ -68,6 +68,31 @@ enum AuthPlatform {
         #endif
     }
 
+    /// Fields and windows have the same color on macOS, so without an outline nothing shows where to type. At least 3:1
+    /// against that color, as WCAG 1.4.11 asks: #8A8A8E in light mode, #7C7C80 in dark mode.
+    static var fieldBorder: Color {
+        #if os(macOS)
+        Color(
+            nsColor: NSColor(name: nil) { appearance in
+                appearance.bestMatch(from: [.aqua, .darkAqua]) == .darkAqua
+                    ? NSColor(srgbRed: 124 / 255, green: 124 / 255, blue: 128 / 255, alpha: 1)
+                    : NSColor(srgbRed: 138 / 255, green: 138 / 255, blue: 142 / 255, alpha: 1)
+            },
+        )
+        #else
+        Color.clear
+        #endif
+    }
+
+    /// Cards that take no input only need a hint of an edge.
+    static var cardBorder: Color {
+        #if os(macOS)
+        separator
+        #else
+        Color.clear
+        #endif
+    }
+
     /// #3B4CB8 in light mode, #5566E6 in dark mode (WCAG AA >= 4.5:1 with white foreground).
     static var indigo: Color {
         #if canImport(UIKit)
