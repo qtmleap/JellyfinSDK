@@ -26,6 +26,7 @@ public struct JellyfinLoginConfiguration: Sendable {
     public var subtitle: String?
     public var accentColor: Color
     public var onAccentColor: Color
+    public var theme: JellyfinLoginTheme
     public var dismissButton: DismissAction
     public var mode: Mode
     /// The flow stays busy until this returns. Throwing shows the error and lets the user retry.
@@ -39,6 +40,7 @@ public struct JellyfinLoginConfiguration: Sendable {
         subtitle: String? = nil,
         accentColor: Color = JellyfinLoginConfiguration.defaultAccentColor,
         onAccentColor: Color = .white,
+        theme: JellyfinLoginTheme = .system,
         dismissButton: DismissAction = .none,
         mode: Mode = .standard(),
         onAuthenticated: @escaping @MainActor @Sendable (AuthenticatedSession) async throws -> Void,
@@ -47,6 +49,7 @@ public struct JellyfinLoginConfiguration: Sendable {
         self.subtitle = subtitle
         self.accentColor = accentColor
         self.onAccentColor = onAccentColor
+        self.theme = theme
         self.dismissButton = dismissButton
         self.mode = mode
         self.onAuthenticated = onAuthenticated

@@ -22,6 +22,7 @@ let package = Package(
                 // Only the Keychain product: the full QuantumLeap library pulls in iOS-only UI dependencies.
                 .product(name: "QuantumLeapKeychain", package: "QuantumLeap"),
             ],
+            resources: [.copy("Resources/PrivacyInfo.xcprivacy")],
         ),
         .target(
             name: "JellyfinSDKUI",

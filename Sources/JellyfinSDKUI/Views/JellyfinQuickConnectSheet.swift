@@ -4,6 +4,7 @@ import SwiftUI
 /// Half-height sheet showing the Quick Connect code. Expiry and errors are retried in place.
 public struct JellyfinQuickConnectSheet: View {
     private let model: JellyfinLoginModel
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
 
     /// Present it while `model.isQuickConnectPresented` is `true`.
     public init(model: JellyfinLoginModel) {
@@ -29,7 +30,7 @@ public struct JellyfinQuickConnectSheet: View {
             .padding(.top, 24)
             .padding(.bottom, 16)
         }
-        .background(AuthPlatform.groupedBackground.ignoresSafeArea())
+        .background(theme.resolvedSheetBackground.ignoresSafeArea())
         .overlay(alignment: .bottom) {
             if let message = model.toastMessage {
                 JellyfinToast(message: message)
@@ -37,11 +38,23 @@ public struct JellyfinQuickConnectSheet: View {
             }
         }
         .animation(.easeInOut(duration: 0.2), value: model.toastMessage)
+        .jellyfinThemed(theme)
         .tint(model.configuration.accentColor)
         .authSheetSizing()
-        .presentationDetents([.medium])
+        .presentationDetents(Self.detents(for: dynamicTypeSize))
         .presentationDragIndicator(.visible)
         .interactiveDismissDisabled(model.isFinalizing)
+        .onChange(of: model.quickConnect, initial: true) { _, state in
+            guard let state else { return }
+            AuthPlatform.announce(state.announcement)
+        }
+    }
+
+    private var theme: JellyfinLoginTheme { model.configuration.theme }
+
+    /// Half the screen is too little for the code and its explanation at accessibility sizes.
+    static func detents(for size: DynamicTypeSize) -> Set<PresentationDetent> {
+        size.isAccessibilitySize ? [.large] : [.medium, .large]
     }
 
     private var header: some View {
@@ -54,7 +67,7 @@ public struct JellyfinQuickConnectSheet: View {
                     Text(verbatim: "\(server.info.serverName) · \(server.serverURL.absoluteString)")
                         .font(.footnote)
                         .foregroundStyle(.secondary)
-                        .lineLimit(1)
+                        .lineLimit(dynamicTypeSize.isAccessibilitySize ? nil : 1)
                         .truncationMode(.middle)
                         .accessibilityIdentifier("jellyfin.quickconnect.server")
                 }
@@ -71,6 +84,8 @@ public struct JellyfinQuickConnectSheet: View {
         } label: {
             Image(systemName: "xmark")
                 .font(.footnote.weight(.bold))
+                // Larger, it would outgrow its circle.
+                .dynamicTypeSize(...DynamicTypeSize.xxxLarge)
                 .foregroundStyle(.secondary)
                 .frame(width: 30, height: 30)
                 .background(AuthPlatform.subtleFill, in: .circle)
@@ -78,6 +93,7 @@ public struct JellyfinQuickConnectSheet: View {
                 .contentShape(.circle)
         }
         .buttonStyle(.borderless)
+        .authCancelShortcut()
         .disabled(model.isFinalizing)
         .accessibilityLabel(JellyfinStrings.string("common.close"))
         .accessibilityIdentifier("jellyfin.quickconnect.close")
@@ -116,7 +132,7 @@ public struct JellyfinQuickConnectSheet: View {
         if AuthPlatform.supportsClipboard {
             Button {
                 model.copyCode()
-                AccessibilityNotification.Announcement(JellyfinStrings.string("quickConnect.copied")).post()
+                AuthPlatform.announce(JellyfinStrings.string("quickConnect.copied"))
             } label: {
                 VStack(spacing: 8) {
                     codeText(code)

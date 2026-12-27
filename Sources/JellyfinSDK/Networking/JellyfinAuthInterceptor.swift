@@ -123,6 +123,18 @@ final class JellyfinSessionState: Sendable {
         }
     }
 
+    /// Forgets the login but keeps the server.
+    /// - Returns: `false`, without a change, when another login has begun since `epoch`.
+    func clear(ifEpochIs epoch: Int) -> Bool {
+        storage.withLock {
+            guard $0.snapshot.epoch == epoch else { return false }
+            $0.snapshot = JellyfinSessionSnapshot(
+                serverURL: $0.snapshot.serverURL, userId: nil, accessToken: nil, epoch: epoch + 1,
+            )
+            return true
+        }
+    }
+
     func setOnUnauthorized(_ handler: @escaping @Sendable (JellyfinUnauthorizedContext) -> Void) {
         storage.withLock { $0.onUnauthorized = handler }
     }

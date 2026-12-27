@@ -3,7 +3,7 @@ import SwiftUI
 /// The official Jellyfin mark as a single-color shape: an outer triangle, its cutout and the inner triangle.
 ///
 /// The coordinates are those of `icon-transparent.svg` in jellyfin/jellyfin-ux, on its 512×512 grid
-/// (© Jellyfin contributors, CC BY-SA 4.0). The cutout winds the other way, so both fill rules draw the same mark.
+/// (© Jellyfin contributors, CC BY-SA 4.0; see `JellyfinAttribution`). The cutout winds the other way, so both fill rules draw the same mark.
 public struct JellyfinMark: Shape {
     public init() {}
 

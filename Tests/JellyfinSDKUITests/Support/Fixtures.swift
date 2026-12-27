@@ -29,6 +29,8 @@ enum Fixtures {
 @MainActor
 final class HostRecorder {
     private(set) var sessionCount = 0
+    /// Callbacks that got past their cancellation check.
+    private(set) var completedCount = 0
     private(set) var copied: [String] = []
     var error: (any Error)?
     var gate: Gate?
@@ -38,9 +40,12 @@ final class HostRecorder {
         sessionCount += 1
         await gate?.pass()
         wasCancelledWhileHandling = Task.isCancelled
+        // Like `JellyfinAuthService.install(_:)`, which refuses to store a login in a cancelled task.
+        try Task.checkCancellation()
         if let error {
             throw error
         }
+        completedCount += 1
     }
 
     func copy(_ string: String) {

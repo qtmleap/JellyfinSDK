@@ -137,6 +137,40 @@
         }
       }
     },
+    "error.insecureConnectionBlocked" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "This app doesn’t allow unencrypted HTTP connections to this server. Use an https:// address."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "このアプリでは、このサーバーへの暗号化されていない HTTP 接続は許可されていません。https:// のアドレスを使用してください。"
+          }
+        }
+      }
+    },
+    "error.localNetworkDenied" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "This app isn’t allowed to access your local network. Turn on Local Network access for it in Settings."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ローカルネットワークへのアクセスが許可されていません。「設定」でこのアプリの「ローカルネットワーク」をオンにしてください。"
+          }
+        }
+      }
+    },
     "error.network" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -358,6 +392,23 @@
         }
       }
     },
+    "error.untrustedCertificate" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The server’s security certificate can’t be trusted, so nothing was sent. Check the address and the server’s certificate."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "サーバーの証明書を信頼できないため、何も送信していません。アドレスとサーバーの証明書を確認してください。"
+          }
+        }
+      }
+    },
     "login.connecting" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -562,6 +613,40 @@
         }
       }
     },
+    "login.server.unencrypted" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Unencrypted HTTP"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "暗号化されていない接続"
+          }
+        }
+      }
+    },
+    "login.server.unencrypted.notice" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Unencrypted HTTP. Others on the network could read your password."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "暗号化されていない接続です。パスワードがネットワーク上の第三者に読み取られるおそれがあります。"
+          }
+        }
+      }
+    },
     "login.server.verified" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -643,6 +728,23 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "ユーザー名"
+          }
+        }
+      }
+    },
+    "quickConnect.announcement %@" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Quick Connect code: %@. Waiting for approval."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Quick Connect コード: %@。承認を待っています。"
           }
         }
       }

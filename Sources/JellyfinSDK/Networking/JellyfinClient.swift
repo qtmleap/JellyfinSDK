@@ -17,6 +17,17 @@ public struct JellyfinSessionSnapshot: Sendable, Equatable, CustomStringConverti
     public var debugDescription: String {
         description
     }
+
+    /// - Parameter token: The token of `account`, which identifies a login that was created without a user ID.
+    func belongs(to account: JellyfinAccount, accessToken token: String?) -> Bool {
+        guard let serverURL, let accessToken else { return false }
+        guard let userId else {
+            // Independent servers may hand out the same token.
+            return accessToken == token
+                && ServerScope.connectionKey(for: serverURL) == ServerScope.connectionKey(for: account.serverURL)
+        }
+        return JellyfinAccount.accountKey(serverURL: serverURL, userId: userId) == account.accountKey
+    }
 }
 
 /// The login the server refused.
@@ -131,6 +142,13 @@ public final class JellyfinClient: Sendable {
         sessionDidChange(to: nil)
     }
 
+    /// Like `deactivate()`, unless the login has changed since `session` was read.
+    func deactivate(_ session: JellyfinSessionSnapshot) -> Bool {
+        guard state.clear(ifEpochIs: session.epoch) else { return false }
+        sessionDidChange(to: nil)
+        return true
+    }
+
     private func sessionDidChange(to snapshot: JellyfinSessionSnapshot?) {
         transport.clearCache()
         let (delegate, handler) = observers.withLock { ($0.delegate, $0.onSessionChange) }
@@ -183,12 +201,21 @@ public final class JellyfinClient: Sendable {
 }
 
 extension JellyfinTransport {
-    /// The one place that turns an answer into a value or an error.
     func send<R: JellyfinRequestType>(
         _ request: R,
         to serverURL: URL,
         authorizer: JellyfinAuthInterceptor,
     ) async throws -> R.ResponseType {
+        let (data, response) = try await answer(to: request, from: serverURL, authorizer: authorizer)
+        return try value(of: request, data: data, response: response)
+    }
+
+    /// Any answer of the server, whatever its status. A redirect that leaves the server is an answer too.
+    func answer(
+        to request: some JellyfinRequestType,
+        from serverURL: URL,
+        authorizer: JellyfinAuthInterceptor,
+    ) async throws -> (Data, HTTPURLResponse) {
         try Task.checkCancellation()
         guard let scope = ServerScope(url: serverURL) else { throw JellyfinAPIError.invalidServerURL }
         let urlRequest = try request.asURLRequest(baseURL: serverURL, encoder: JellyfinJSON.encoder)
@@ -205,6 +232,11 @@ extension JellyfinTransport {
             throw mapped
         }
         try Task.checkCancellation()
+        return (data, response)
+    }
+
+    /// The one place that turns an answer into a value or an error.
+    func value<R: JellyfinRequestType>(of request: R, data: Data, response: HTTPURLResponse) throws -> R.ResponseType {
         guard (200 ..< 300).contains(response.statusCode) else { throw JellyfinAPIError(response: response) }
         return try JellyfinJSON.decode(
             R.ResponseType.self,

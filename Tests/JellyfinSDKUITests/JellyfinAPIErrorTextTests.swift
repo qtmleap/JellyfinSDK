@@ -14,6 +14,9 @@ struct JellyfinAPIErrorTextTests {
         (.serviceUnavailable(retryAfter: 30), "error.serviceUnavailable"),
         (.endpointObsolete, "error.endpointObsolete"),
         (.forbidden, "error.forbidden"),
+        (.untrustedCertificate, "error.untrustedCertificate"),
+        (.insecureConnectionBlocked, "error.insecureConnectionBlocked"),
+        (.localNetworkDenied, "error.localNetworkDenied"),
     ])
     func serverRejectionsUseTheCatalog(error: JellyfinAPIError, key: String) throws {
         let translations = try Catalog.translations(of: key)

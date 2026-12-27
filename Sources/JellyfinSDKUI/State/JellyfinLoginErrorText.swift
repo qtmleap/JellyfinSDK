@@ -76,7 +76,8 @@ enum JellyfinLoginErrorText {
             case .quickConnectExpired:
                 JellyfinStrings.string("quickConnect.expired")
             case .invalidServerURL, .notFound, .serviceUnavailable, .endpointObsolete, .httpError, .networkUnavailable,
-                 .timeout, .sslError, .transportError, .decodingError, .cancelled:
+                 .timeout, .sslError, .untrustedCertificate, .insecureConnectionBlocked, .localNetworkDenied,
+                 .transportError, .decodingError, .cancelled:
                 nil
         }
     }
@@ -93,8 +94,8 @@ enum JellyfinLoginErrorText {
             case let .httpError(statusCode):
                 JellyfinStrings.string("error.http \(String(statusCode))")
             case .invalidServerURL, .unauthorized, .forbidden, .rateLimited, .quickConnectDisabled,
-                 .quickConnectExpired, .networkUnavailable, .timeout, .sslError, .transportError, .decodingError,
-                 .cancelled:
+                 .quickConnectExpired, .networkUnavailable, .timeout, .sslError, .untrustedCertificate,
+                 .insecureConnectionBlocked, .localNetworkDenied, .transportError, .decodingError, .cancelled:
                 nil
         }
     }
@@ -110,6 +111,12 @@ enum JellyfinLoginErrorText {
                 JellyfinStrings.string("error.timeout")
             case .sslError:
                 JellyfinStrings.string("error.ssl")
+            case .untrustedCertificate:
+                JellyfinStrings.string("error.untrustedCertificate")
+            case .insecureConnectionBlocked:
+                JellyfinStrings.string("error.insecureConnectionBlocked")
+            case .localNetworkDenied:
+                JellyfinStrings.string("error.localNetworkDenied")
             case .transportError:
                 JellyfinStrings.string("error.transport")
             case .decodingError:
