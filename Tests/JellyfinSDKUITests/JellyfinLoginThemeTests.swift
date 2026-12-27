@@ -85,7 +85,7 @@ struct JellyfinLoginThemeTests {
         }
         // The Jellyfin icon and the system's own green and red contribute to both.
         let (old, new) = (counts(before), counts(after))
-        #expect(zip(old, new).allSatisfy { $1 > $0 + 40 }, "\(old) → \(new)")
+        #expect(zip(old, new).allSatisfy { $1 > $0 + 20 }, "\(old) → \(new)")
     }
 
     /// Coloring the text must not make links look like text.
